@@ -155,3 +155,13 @@ tr.fila-pac { cursor: pointer; } tr.fila-pac:hover { background: #F4F8FB; }
 .ses.editando { box-shadow: 0 0 0 3px var(--navy); opacity: 1; z-index: 2; }
 .ses:hover { filter: brightness(.96); }
 .gestion select { width: 100%; }
+
+/* Insignias de plazo GES y ventana del control */
+.opcion h4 .insignias{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* Exposicion del personal: ICC semanal */
+.icc{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:8px}
+.icc-col{display:flex;flex-direction:column;align-items:center;font-size:12px;color:#475569;text-align:center}
+.icc-col b{font-size:14px;color:#1D3557;margin-top:4px}
+.icc-barra{position:relative;width:38px;height:90px;background:#EEF2F6;border-radius:6px;overflow:hidden}
+.icc-barra i{position:absolute;left:0;right:0;bottom:0;border-radius:6px 6px 0 0}
+.icc-lim{position:absolute;left:-2px;right:-2px;height:0;border-top:2px dashed #E63946}

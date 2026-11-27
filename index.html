@@ -5,9 +5,9 @@
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agendador de Quimioterapia</title>
-<meta name="description" content="Prototipo funcional: agendamiento de sillones de quimioterapia con el modelo de la tesis (Pham et al. 2023 + Karakaya, Gul y Çelik 2023).">
+<meta name="description" content="Prototipo funcional: agendamiento de sillones de quimioterapia con el modelo de la tesis (Pham et al. 2023 + Karakaya, Gul y Çelik 2023), con tipos de paciente, agudeza con exposición a citostáticos y reasignación por toxicidad.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%232F6E9E%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3Cpath d=%22M11 2v6M21 2v6%22 stroke=%22%231D3557%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="estilos.css?v=202611111852">
+<link rel="stylesheet" href="estilos.css?v=202611271900">
 </head>
 <body>
 <header class="barra">
@@ -36,13 +36,13 @@
             <option value="enfermeria_limitante">Enfermería limitante (ausencias)</option>
           </select></label>
         <div class="dos">
-          <label>Reserva para urgentes γ
+          <label>Reserva para pacientes paliativos γ
             <select id="cfgGamma"><option value="0">0%</option><option value="0.05">5%</option><option value="0.1" selected>10%</option><option value="0.2">20%</option></select></label>
-          <label>Carga máx. por enfermera/o (m)
-            <input id="cfgM" type="number" min="3" max="12" value="6"></label>
+          <label>Carga máx. por profesional de enfermería (m)
+            <input id="cfgM" type="number" min="3" max="20" value="11"></label>
         </div>
         <div class="dos">
-          <label>Sillones por enfermera/o (al generar)
+          <label>Sillones por profesional de enfermería (al generar)
             <input id="cfgRatio" type="number" min="1" max="4" value="2"></label>
           <label>Semilla
             <input id="cfgSemilla" type="number" min="1" max="99999" value="42"></label>
@@ -57,20 +57,21 @@
       <h2>Ingresar paciente</h2>
       <form id="formIngreso" autocomplete="off">
         <label>Nombre o identificador <input id="inNombre" type="text" maxlength="40" placeholder="Opcional"></label>
-        <div class="etq">Categoría de urgencia</div>
+        <div class="etq">Tipo de paciente (objetivo del tratamiento)</div>
         <div class="cats" id="inCat"></div>
-        <label>Protocolo de quimioterapia <select id="inProt"></select></label>
+        <label>Esquema de quimioterapia <select id="inProt"></select></label>
         <div class="rango">
           <label for="inDur">Duración por sesión <b id="inDurTxt"></b></label>
           <input id="inDur" type="range" min="35" max="235" step="5" value="120">
         </div>
-        <div class="etq">Agudeza (atención de enfermería que requiere)</div>
+        <div class="etq">Agudeza por cuidado de enfermería</div>
         <div class="seg" id="inKappa">
-          <button type="button" data-v="1" class="on">1 · baja</button><button type="button" data-v="2">2 · media</button><button type="button" data-v="3">3 · alta</button>
+          <button type="button" data-v="1" class="on">1 · poca</button><button type="button" data-v="2">2 · intermedia</button><button type="button" data-v="3">3 · mucha</button>
         </div>
+        <p class="nota" id="inExpo"></p>
         <div class="rango">
-          <label for="inPrep">Días de preparación <b id="inPrepTxt"></b></label>
-          <input id="inPrep" type="range" min="0" max="10" step="1" value="3">
+          <label for="inPrep">Días mínimos para empezar (exámenes y farmacia) <b id="inPrepTxt"></b></label>
+          <input id="inPrep" type="range" min="0" max="5" step="1" value="1">
         </div>
         <div class="etq">Turno preferido</div>
         <div class="seg" id="inTurno">
@@ -101,6 +102,12 @@
     </section>
 
     <section class="caja">
+      <h3>Exposición del personal a citostáticos <small>(ICC semanal, indicador de control)</small></h3>
+      <div class="icc" id="icc"></div>
+      <p class="nota">ICC = administraciones de drogas de la Tabla 1 de NIOSH ÷ horas del personal de enfermería en la semana. Niveles del protocolo MINSAL (2016): menor que 1, entre 1 y 3, entre 3 y 4,5; la línea roja marca el límite de 4,5. Es un promedio de la unidad: el ICC de cada persona depende de cómo se reparten los pacientes.</p>
+    </section>
+
+    <section class="caja">
       <div class="cab-tabla">
         <h3>Pacientes</h3>
         <label class="chk"><input type="checkbox" id="soloManuales"> Mostrar solo pacientes ingresados a mano</label>
@@ -112,12 +119,13 @@
     <details class="caja">
       <summary>¿Cómo funciona este prototipo?</summary>
       <div class="explica">
-        <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023). Un paciente se atiende en un sillón y turno solo si el sillón está en servicio, la enfermería presente alcanza a cubrirlo (cada enfermera/o cubre <span class="v-ratio">2</span> sillones) y se registra la carga de enfermería del turno (suma de agudezas, máximo <span class="v-m">6</span> puntos por enfermera/o).</p>
-        <p><b>Urgentes (P1, P2).</b> Van a la primera fecha disponible desde que están listos. <b>Programados (P3, P4).</b> Un regresor XGBoost, entrenado con soluciones óptimas que conocen el futuro, predice cuántos días conviene que esperen según el estado de la agenda; se busca la primera fecha disponible desde ahí y se respeta la reserva γ para urgentes. Todas las sesiones del protocolo quedan reservadas en el mismo sillón y turno, en las fechas que fija el esquema.</p>
-        <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón del mismo día y turno, se ofrece como segunda opción. A esos pacientes no les cambia la fecha, el turno ni el protocolo: solo el sillón y la hora dentro del turno. Se respetan la capacidad de cada sillón, la cobertura de enfermería y los sillones fuera de servicio, y la carga del turno no cambia. Para los programados nunca se adelanta la fecha que sugiere el modelo.</p>
-        <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario. <i>Cambiar hora</i> muestra los cupos posibles ese mismo día (sillón, turno y orden dentro del turno) y sugiere el que no mueve a otros pacientes. <i>Editar datos</i> cambia la duración (de esa sesión o también de las siguientes), la agudeza y el nombre, validando la capacidad. <i>Reagendar</i> usa el mismo motor para lo que queda del protocolo, con el mismo espaciado entre sesiones: si el paciente aún no empieza, el regresor recalcula su espera de hoy (Algoritmo 2); si ya está en tratamiento, busca el primer cupo desde la fecha que elijas, sin adelantar sesiones respecto de su protocolo. También ofrece la opción con reacomodo y la referencia greedy. <i>Cancelar</i> libera los cupos de esa sesión y las siguientes. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
-        <p><b>Referencia.</b> Cada propuesta muestra también la regla greedy de referencia de Pham et al. (regla del hospital CHUM): los programados miran una (P3) o dos (P4) semanas hacia adelante.</p>
-        <p><b>Datos.</b> Todos los pacientes son simulados. Los datos se guardan solo en este navegador. Plazos GES: P2 linfoma 10 días, P3 mama y colorrectal 30 días; P1 (5 días) y P4 (45 días) son supuestos. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
+        <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023). Un paciente se atiende en un sillón y turno solo si el sillón está en servicio, el personal de enfermería presente alcanza a cubrirlo (cada profesional cubre <span class="v-ratio">2</span> sillones) y se registra la carga del turno (suma de agudezas, máximo <span class="v-m">11</span> puntos por profesional).</p>
+        <p><b>Tres tipos de paciente.</b> <i>Cuidados paliativos</i> (prioritario, plazo GES de 5 días): no espera y va al primer cupo disponible. <i>Tratamiento primario</i> (30 días; incluye la quimioterapia antes de operar) y <i>tratamiento adyuvante</i> (20 días; después de la cirugía) son programados: un regresor XGBoost, entrenado con soluciones óptimas que conocen el futuro, predice cuántos días conviene esperar según el estado de la agenda, para dejar espacio a los paliativos que aún no llegan. Esa espera se acota a la <b>ventana de 7 días corridos tras el control</b> con el oncólogo, y se respeta la reserva γ para pacientes paliativos. Todas las sesiones del esquema quedan reservadas en el mismo sillón y turno, en las fechas que fija el protocolo.</p>
+        <p><b>Agudeza y exposición del personal.</b> La agudeza (1, 2 o 3) es el mayor nivel entre el cuidado de enfermería que requiere el paciente y la exposición del personal a drogas peligrosas: un esquema sin drogas de la Tabla 1 de NIOSH (2024) por vena es nivel 1; con una, nivel 2; con dos o más, nivel 3. La suma de agudezas por turno es la carga de enfermería. Como la exposición sube la agudeza media (de 1,4 a 2,6), la capacidad m se reescaló de 6 a 11 puntos para conservar la calibración. El ICC semanal del protocolo MINSAL (2016) se muestra como indicador, no como restricción.</p>
+        <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón del mismo día y turno, se ofrece como segunda opción. A esos pacientes no les cambia la fecha, el turno ni el esquema: solo el sillón y la hora dentro del turno.</p>
+        <p><b>Toxicidad o control cancelado.</b> En una sesión futura, la pestaña <i>Toxicidad o control</i> posterga el resto del ciclo en bloque (de 1 a 5 días hábiles, unos 7 corridos), y el motor elige solo el mejor cupo: el inicio más temprano y, ante empate, el que no mueve a otros pacientes. Libera el sillón para otros pacientes, genera el aviso a farmacia y advierte si la postergación queda fuera de la tolerancia. También se puede omitir solo esa sesión.</p>
+        <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario: <i>Cambiar hora</i>, <i>Editar datos</i> (duración, agudeza por cuidado y nombre), <i>Toxicidad o control</i>, <i>Reagendar</i> (el regresor recalcula la espera si el paciente aún no empieza) y <i>Cancelar</i>. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
+        <p><b>Supuestos.</b> Todos los pacientes son simulados y los datos se guardan solo en este navegador. La mezcla de tipos (20 % paliativos, 40 % primario, 40 % adyuvante) y los esquemas habituales de cada tipo son supuestos ilustrativos. El regresor se entrenó con la configuración anterior de categorías; se reutiliza porque sus variables son numéricas (estado de la agenda, preparación, sesiones, plazo, duración y agudeza). Aún no se modelan las salas ni los TENS, ni la tolerancia de ±1 día por sesión. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
       </div>
     </details>
   </section>
@@ -126,7 +134,7 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611111852"></script>
-<script src="app.js?v=202611111852"></script>
+<script src="motor.js?v=202611271900"></script>
+<script src="app.js?v=202611271900"></script>
 </body>
 </html>

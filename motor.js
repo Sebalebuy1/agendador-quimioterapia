@@ -3,8 +3,12 @@
  *
  *  - Servidor tripartito: sillon x enfermeria x carga de enfermeria (Karakaya, Gul y Celik, 2023).
  *  - Agenda inicial: calentamiento greedy hasta 90% de ocupacion (Pham et al., 2023, sec. 4.2).
- *  - Ingreso: Algoritmo 2 de Pham et al. con el regresor XGBoost F3 exportado (urgentes: primera
- *    fecha elegible; programados: espera predicha por el modelo y primera fecha elegible desde ahi).
+ *  - Ingreso: Algoritmo 2 de Pham et al. con el regresor XGBoost F3 exportado (cuidados paliativos,
+ *    prioritarios: primera fecha elegible; tratamiento primario y adyuvante, programados: espera predicha por
+ *    el modelo, acotada a la ventana de 7 dias corridos tras el control, y primera fecha elegible desde ahi).
+ *  - Agudeza = el mayor nivel entre el cuidado de enfermeria y la exposicion del personal a drogas de la
+ *    Tabla 1 de NIOSH (2024) del esquema; ICC semanal (MINSAL, 2016) como indicador de control.
+ *  - Toxicidad o control cancelado: posterga el resto del ciclo en bloque y lo reasigna automaticamente.
  *  - Reacomodo: busca una fecha anterior moviendo sesiones futuras de otros pacientes a otro sillon
  *    del mismo dia y turno (sin cambiar sus fechas, turno ni protocolo).
  *
@@ -158,6 +162,23 @@
     get cat() { return this.cfg.CATEGORIAS; }
     esUrgente(cat) { return this.cat[this.cfg.CAT_ORDER[cat]].urgente; }
     offs(prot) { return this.cfg.PROTOCOLOS[prot].offsets; }
+    // Exposicion del personal: drogas de la Tabla 1 de NIOSH por vena en cada sesion del esquema
+    nT1(prot) { return (this.cfg.PROTOCOLOS[prot].drogas_t1 || []).length; }
+    expo(prot) { const e = this.cfg.PROTOCOLOS[prot].expo; return e == null ? 1 : e; }
+    agudeza(kc, prot) { return Math.max(kc, this.expo(prot)); }
+    // ICC semanal (MINSAL, 2016): administraciones de drogas de la Tabla 1 / horas efectivas del personal de enfermeria
+    iccSemanas(desde, nSem) {
+      const S = this.srv.S, horas = this.cfg.HORAS_TURNO || this.cfg.TURNOS.map(() => 4), r = [];
+      const prot = new Map(this.pacientes.map(p => [p.pid, p.prot]));
+      for (let w = 0; w < nSem; w++) {
+        const t0 = desde + 5 * w, t1 = Math.min(t0 + 5, this.T);
+        let adm = 0, h = 0;
+        for (const x of this.sesiones) if (!x.anulada && x.dia >= t0 && x.dia < t1) adm += this.nT1(prot.get(x.pid));
+        for (let t = t0; t < t1; t++) for (let s = 0; s < S; s++) h += this.srv.dotacion[t * S + s] * horas[s];
+        r.push({ t0, adm, horas: h, icc: h ? adm / h : 0 });
+      }
+      return r;
+    }
     inicioGreedy(cat, a, r) {
       const c = this.cat[this.cfg.CAT_ORDER[cat]];
       return c.urgente ? Math.max(a, r) : Math.max(r, a + c.mirada);
@@ -199,7 +220,7 @@
         for (let s = 0; s < S; s++) w.dotacion[t * S + s] = rng.binomial(nominal, 1 - q);
         for (let l = 0; l < L; l++) w.disp[w.d(l, t)] = rng.random() >= mant ? 1 : 0;
       }
-      const lam = this.modelo.lam, mezcla = cfg.MEZCLA.map(v => v / 100), cats = [0, 1, 2, 3];
+      const lam = this.modelo.lam, mezcla = cfg.MEZCLA.map(v => v / 100), cats = cfg.CAT_ORDER.map((_, k) => k);
       const previos = [];
       let fin = cfg.MAX_DIAS_CALENT - 1;
       for (let dia = 0; dia < cfg.MAX_DIAS_CALENT; dia++) {
@@ -209,10 +230,10 @@
           const prot = rng.elegir(cfg.PROTOCOLOS.map((_, k) => k), cfg.PROT_PROBS[cat]);
           const dur = rng.elegir(cfg.DUR_BLOQUES, cfg.DUR_PROBS);
           const r = dia + rng.entero(c.listo[0], c.listo[1]);
-          const kappa = rng.elegir(cfg.AGUDEZA_VALORES, cfg.AGUDEZA_PROBS);
+          const kc = rng.elegir(cfg.AGUDEZA_VALORES, cfg.AGUDEZA_PROBS), kappa = this.agudeza(kc, prot);
           const offs = this.offs(prot);
           const sol = w.primerDiaElegible(this.inicioGreedy(cat, dia, r), offs, dur, c.urgente ? 0 : cfg.GAMMA, 0, kappa);
-          if (sol) { w.reservar(sol.t, sol.l, sol.s, offs, dur, kappa); previos.push({ cat, prot, dur, kappa, a: dia, r, d: dia + c.plazo_habiles, ...sol }); }
+          if (sol) { w.reservar(sol.t, sol.l, sol.s, offs, dur, kappa); previos.push({ cat, prot, dur, kc, kappa, a: dia, r, d: dia + c.plazo_habiles, ...sol }); }
         }
         let max = 0;
         for (let t = dia + 1; t < largo; t++) max = Math.max(max, w.ocupacion(t));
@@ -233,7 +254,7 @@
         const offs = this.offs(p.prot), futuras = offs.filter(o => p.t + o >= t0);
         if (!futuras.length) continue;
         const pid = 'E-' + String(++this.contador).padStart(3, '0');
-        const pac = { pid, nombre: 'En tratamiento', previo: true, cat: p.cat, prot: p.prot, dur: p.dur, kappa: p.kappa,
+        const pac = { pid, nombre: 'En tratamiento', previo: true, cat: p.cat, prot: p.prot, dur: p.dur, kc: p.kc, kappa: p.kappa,
           a: p.a - t0, r: p.r - t0, d: p.d - t0, inicio: p.t - t0, sillon: p.l, turno: p.s,
           sesionesPrevias: offs.length - futuras.length };
         pac.sesiones = futuras.map(o => this.agregarSesion(pid, p.t + o - t0, p.l, p.s, p.dur, p.kappa));
@@ -247,15 +268,21 @@
     proponer(entrada) {
       const cfg = this.cfg, cat = entrada.cat, c = this.cat[cfg.CAT_ORDER[cat]], urgente = c.urgente;
       const a = this.diaActual, r = a + entrada.prep, d = a + c.plazo_habiles;
-      const prot = entrada.prot, offs = this.offs(prot), dur = entrada.dur, kappa = entrada.kappa;
+      const prot = entrada.prot, offs = this.offs(prot), dur = entrada.dur;
+      // Agudeza: el mayor nivel entre cuidado (kc) y exposicion del esquema; 'kappa' directo se acepta tal cual
+      const kc = entrada.kc != null ? entrada.kc : entrada.kappa;
+      const kappa = entrada.kc != null ? this.agudeza(entrada.kc, prot) : entrada.kappa;
       const gamma = urgente ? 0 : this.opts.gamma, turnos = entrada.turno == null ? null : [entrada.turno];
-      let w = 0, wbar = 0, desde;
+      // Ventana de inicio tras el control (directriz D1): el control es el dia de ingreso
+      const vent = cfg.VENTANA_CONTROL == null ? Infinity : cfg.VENTANA_CONTROL, limVentana = a + vent;
+      let w = 0, wbar = 0, wbarModelo = 0, desde;
       if (urgente) desde = Math.max(a, r);
       else {
         const x = this.srv.estadoF3(a).concat([r - a, offs.length, d - a, dur, offs[offs.length - 1] + 1, kappa]);
-        w = predecir(this.modelo, x); wbar = Math.max(0, Math.floor(w + 0.5)); desde = Math.max(a + wbar, r);
+        w = predecir(this.modelo, x); wbarModelo = Math.max(0, Math.floor(w + 0.5)); wbar = Math.min(wbarModelo, vent);
+        desde = Math.max(a + wbar, r);
       }
-      const base = { cat, prot, dur, kappa, a, r, d, urgente, w, wbar, desde, gamma };
+      const base = { cat, prot, dur, kc, kappa, expo: this.expo(prot), a, r, d, urgente, w, wbar, wbarModelo, desde, gamma, limVentana };
       const estandar = this.srv.primerDiaElegible(desde, offs, dur, gamma, 0, kappa, turnos);
       const gr = this.srv.primerDiaElegible(this.inicioGreedy(cat, a, r), offs, dur, gamma, 0, kappa, turnos);
       const limite = estandar ? estandar.t - 1 : Math.min(desde + 60, this.T - offs[offs.length - 1] - 1);
@@ -375,7 +402,8 @@
       if (opcion === 'reacomodo') this.aplicarMovidas(sol.movidas);
       const pid = 'N-' + String(++this.contador).padStart(3, '0');
       const pac = { pid, nombre: nombre || `Paciente ${this.contador}`, previo: false, cat: prop.cat, prot: prop.prot,
-        dur: prop.dur, kappa: prop.kappa, a: prop.a, r: prop.r, d: prop.d, w: prop.w, wbar: prop.wbar,
+        dur: prop.dur, kc: prop.kc, kappa: prop.kappa, a: prop.a, r: prop.r, d: prop.d, w: prop.w, wbar: prop.wbar,
+        control: prop.a, limVentana: prop.limVentana,
         opcion, sesionesPrevias: 0 };
       this.agendar(pac, sol.t, sol.l, sol.s);
       return { pac, cambios: this.diferencias(antes, pid) };
@@ -436,6 +464,7 @@
         srv.libre[k] -= cambios.dur - x.dur; x.dur = cambios.dur; this.reapilar(k);
       }
       if (cambios.todas && cambios.dur != null) p.dur = cambios.dur;
+      if (cambios.kc != null) { cambios.kappa = this.agudeza(cambios.kc, p.prot); p.kc = cambios.kc; }
       if (cambios.kappa != null && cambios.kappa !== p.kappa) {
         for (const id of p.sesiones) {
           const x = this.sesiones[id];
@@ -451,6 +480,22 @@
       const n = this.quitarSesiones(p.pid, k).length;
       p.canceladas = (p.canceladas || 0) + n;
       return { n, cambios: this.diferencias(antes, p.pid) };
+    }
+    // Omite solo esta sesion (por ejemplo, un dia del ciclo suspendido por toxicidad); el resto no cambia
+    omitirSesion(sid) {
+      const ses = this.sesiones[sid], p = this.pacientePorId(ses.pid), antes = this.snapshot();
+      this.desmontar(ses); ses.anulada = true;
+      p.sesiones = p.sesiones.filter(id => id !== sid); p.omitidas = (p.omitidas || 0) + 1;
+      return { cambios: this.diferencias(antes, p.pid) };
+    }
+    // Toxicidad o control cancelado (directriz D11): el resto del ciclo se posterga en bloque 'delta' dias
+    // habiles y el motor elige solo el mejor cupo (el inicio mas temprano; ante empate, sin mover a otros).
+    proponerToxicidad(sid, delta) {
+      const ses = this.sesiones[sid], prop = this.proponerReagenda(sid, { noAntes: ses.dia + delta });
+      const ops = ['estandar', 'reacomodo'].filter(o => prop[o]);
+      ops.sort((x, y) => prop[x].t - prop[y].t || (x === 'estandar' ? -1 : 1));
+      const opcion = ops[0] || null, dmax = this.cfg.DELTA_MAX == null ? Infinity : this.cfg.DELTA_MAX;
+      return { ...prop, delta, opcion, limiteTol: ses.dia + dmax, dentroTol: opcion ? prop[opcion].t - ses.dia <= dmax : false };
     }
     // Reagenda las sesiones desde 'sid' hasta el final del protocolo, manteniendo su espaciado.
     //  - Paciente que aun no empieza: el modelo recalcula su fecha hoy (Algoritmo 2: urgentes a la primera
@@ -472,7 +517,8 @@
         if (urgente) desde = r;
         else {
           const x = copia.srv.estadoF3(a).concat([r - a, rel.length, p.d - a, dur, rel[rel.length - 1] + 1, kappa]);
-          w = predecir(this.modelo, x); wbar = Math.max(0, Math.floor(w + 0.5)); desde = Math.max(a + wbar, r);
+          const vent = this.cfg.VENTANA_CONTROL == null ? Infinity : this.cfg.VENTANA_CONTROL;
+          w = predecir(this.modelo, x); wbar = Math.min(Math.max(0, Math.floor(w + 0.5)), vent); desde = Math.max(a + wbar, r);
         }
         desde = Math.max(desde, noAntes);
         greedy = copia.srv.primerDiaElegible(Math.max(this.inicioGreedy(cat, a, r), noAntes), rel, dur, gamma, 0, kappa, turnos);
