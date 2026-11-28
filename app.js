@@ -1,14 +1,14 @@
 /* Interfaz del agendador: ingreso manual de pacientes y gestion de reservas sobre el motor (motor.js) y el modelo (modelo.json). */
 (function () {
   'use strict';
-  const CLAVE = 'agendador-quimio-v4';
+  const CLAVE = 'agendador-quimio-v5';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   let COLORES = {};
 
-  let datos, cfg, agenda, fechaInicio, diaVista = 0, resaltado = null;
+  let datos, cfg, agenda, fechaInicio, diaVista = 0, resaltado = null, salaVista = 0;
   // Ingreso: propuesta, vistas previas de cada opcion y opcion seleccionada
   let prop = null, entradaActual = null, previas = {}, opcionSel = null, aviso = '';
   // Gestion de una reserva existente
@@ -37,6 +37,10 @@
     return d;
   }
   const catNom = c => cfg.CAT_ORDER[c];
+  const salaDe = l => agenda.srv.salaDe[l];
+  const numEnSala = l => l - agenda.srv.salaDe.indexOf(salaDe(l)) + 1;
+  const nomSillon = l => agenda.srv.K > 1 ? `Sala ${salaDe(l) + 1} · Sillón ${numEnSala(l)}` : 'Sillón ' + (l + 1);
+  const verSala = l => { if (l != null && agenda.srv.K > 1) salaVista = salaDe(l); };
   const ag_expo = prot => cfg.PROTOCOLOS[prot].expo;
   const catCfg = c => cfg.CATEGORIAS[catNom(c)];
   const tipoNom = c => catCfg(c).nombre;
@@ -58,16 +62,17 @@
   function recuperar() {
     try {
       const j = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-      if (!j || !datos.modelos[String(j.agenda.opts.sillones)]) return false;
+      if (!j || !j.agenda.opts.salas) return false;
       agenda = Motor.Agenda.importar(datos, j.agenda); fechaInicio = new Date(j.fechaInicio); fechas.length = 0;
-      $('cfgSillones').value = j.agenda.opts.sillones; $('cfgGamma').value = j.agenda.opts.gamma;
-      $('cfgM').value = j.agenda.opts.m; $('cfgRatio').value = j.agenda.opts.ratio;
+      $('cfgEnf1').value = j.agenda.opts.salas[0].enf; $('cfgEnf2').value = j.agenda.opts.salas[1].enf; $('cfgGamma').value = j.agenda.opts.gamma;
+      $('cfgM').value = j.agenda.opts.m; $('cfgLam').value = j.agenda.opts.lam != null ? j.agenda.opts.lam : '';
       $('cfgRegimen').value = j.regimen; $('cfgSemilla').value = j.semilla;
       return true;
     } catch (e) { return false; }
   }
   function nuevaAgenda() {
-    const opts = { sillones: +$('cfgSillones').value, gamma: +$('cfgGamma').value, m: +$('cfgM').value, ratio: +$('cfgRatio').value };
+    const salas = [{ n: 7, enf: Math.max(1, +$('cfgEnf1').value || 1), tens: 1 }, { n: 12, enf: Math.max(1, +$('cfgEnf2').value || 2), tens: 1 }];
+    const opts = { salas, gamma: +$('cfgGamma').value, m: +$('cfgM').value, lam: $('cfgLam').value === '' ? null : +$('cfgLam').value };
     agenda = new Motor.Agenda(datos, opts);
     agenda.generarInicial(+$('cfgSemilla').value || 42, $('cfgRegimen').value);
     fechaInicio = inicioHoy(); fechas.length = 0; diaVista = 0; limpiarPropuesta(); cerrarGestion();
@@ -122,8 +127,8 @@
     if (!cambios.length) return '';
     const movidas = cambios.filter(x => x.de !== x.a), horas = cambios.filter(x => x.de === x.a);
     return `<div class="mov"><b>${titulo || 'Cambios propuestos a otros pacientes'}</b> (misma fecha y protocolo):<ul>` +
-      movidas.map(x => `<li>${quien(x.pid)} · ${corta(x.dia)}: Sillón ${x.de + 1} → <b>Sillón ${x.a + 1}</b>, ${hora(x.bloqueAntes)} → <b>${hora(x.bloque)}</b></li>`).join('') +
-      horas.map(x => `<li>${quien(x.pid)} · ${corta(x.dia)}, Sillón ${x.a + 1}: hora ${hora(x.bloqueAntes)} → <b>${hora(x.bloque)}</b></li>`).join('') +
+      movidas.map(x => `<li>${quien(x.pid)} · ${corta(x.dia)}: ${nomSillon(x.de)} → <b>${nomSillon(x.a)}</b>, ${hora(x.bloqueAntes)} → <b>${hora(x.bloque)}</b></li>`).join('') +
+      horas.map(x => `<li>${quien(x.pid)} · ${corta(x.dia)}, ${nomSillon(x.a)}: hora ${hora(x.bloqueAntes)} → <b>${hora(x.bloque)}</b></li>`).join('') +
       '</ul></div>';
   }
   const chipsSesiones = (ag, ids) => `<div class="chips">${ids.map((id, j) => `<span title="Sesión ${j + 1}">${corta(ag.sesiones[id].dia)}</span>`).join('')}</div>`;
@@ -142,7 +147,7 @@
     }
     opcionSel = prop.reacomodo ? 'reacomodo' : prop.estandar ? 'estandar' : null;
     aviso = '';
-    if (opcionSel) diaVista = prop[opcionSel].t;
+    if (opcionSel) { diaVista = prop[opcionSel].t; verSala(prop[opcionSel].l); }
     render();
   }
   function limpiarPropuesta() { prop = null; previas = {}; opcionSel = null; }
@@ -150,16 +155,16 @@
     const res = agenda.aplicar(prop, op, entradaActual.nombre);
     const p = res.pac, movidas = res.cambios.filter(c => c.de !== c.a).length;
     aviso = `<div class="resumen"><b>${esc(p.pid)} · ${esc(p.nombre)} agendado.</b> Inicia el ${larga(p.inicio)} a las ${hora(agenda.sesiones[p.sesiones[0]].bloque)}, ` +
-            `Sillón ${p.sillon + 1}, ${p.sesiones.length} sesiones.` +
+            `${nomSillon(p.sillon)}, ${p.sesiones.length} sesiones.` +
             (movidas ? ` Se reacomodaron ${movidas} sesión(es) de otros pacientes.` : '') + '</div>';
-    resaltado = p.pid; diaVista = p.inicio; limpiarPropuesta();
+    resaltado = p.pid; diaVista = p.inicio; verSala(p.sillon); limpiarPropuesta();
     $('inNombre').value = '';
     guardar(); render();
   }
   function tarjetaOpcion(op) {
     const sol = prop[op], pr = previas[op], p = pr.pac, c = catCfg(prop.cat);
     const espera = sol.t - prop.a, ok = corridos(prop.a, sol.t) <= c.plazo_corridos;
-    const exc = agenda.srv.conAgudeza ? agenda.srv.excesoIncremental(cfg.PROTOCOLOS[prop.prot].offsets.map(o => sol.t + o), prop.kappa)[sol.s] : 0;
+    const exc = agenda.srv.conAgudeza ? agenda.srv.excesoIncremental(cfg.PROTOCOLOS[prop.prot].offsets.map(o => sol.t + o), prop.kappa, agenda.srv.salaDe[sol.l])[sol.s] : 0;
     const titulo = op === 'estandar' ? 'Opción A · Agenda estándar del modelo'
       : `Opción B · Empieza ${prop.estandar ? plural(prop.estandar.t - sol.t, 'día hábil', 'días hábiles') + ' antes' : 'antes'} con reacomodo`;
     return `<div class="opcion ${opcionSel === op ? 'sel' : ''}" data-op="${op}">
@@ -167,7 +172,7 @@
       `<span class="ges ${enVentana(sol.t, prop.limVentana) ? 'ok' : 'no'}">${enVentana(sol.t, prop.limVentana) ? 'Dentro de los 7 días tras el control' : 'Fuera de los 7 días tras el control'}</span></span></h4>
       <div class="det">
         <div><b>Inicio:</b> ${larga(sol.t)}, ${hora(pr.agenda.sesiones[p.sesiones[0]].bloque)}</div>
-        <div><b>Sillón ${sol.l + 1}</b> · espera ${plural(espera, 'día hábil', 'días hábiles')}, ${corridos(prop.a, sol.t)} corridos (plazo ${c.plazo_corridos})</div>
+        <div><b>${nomSillon(sol.l)}</b> · espera ${plural(espera, 'día hábil', 'días hábiles')}, ${corridos(prop.a, sol.t)} corridos (plazo ${c.plazo_corridos})</div>
         ${chipsSesiones(pr.agenda, p.sesiones)}
         ${exc > 0 ? `<div class="ref">Agrega ${num(exc, 0)} punto(s) de sobrecarga al personal de enfermería en esas fechas.</div>` : ''}
       </div>${op === 'reacomodo' ? htmlCambios(pr.cambios) : ''}
@@ -182,7 +187,7 @@
       : `<b>${esc(tipoNom(prop.cat))} · programado.</b> El modelo predice una espera ideal de <b>${num(prop.w)} días hábiles</b>` +
         (prop.wbarModelo > prop.wbar ? `, acotada a la ventana de 7 días corridos tras el control (w̄ = ${prop.wbar} días hábiles)` : ` (w̄ = ${prop.wbar})`) +
         `: busca fecha desde el ${corta(prop.desde)} para dejar espacio a pacientes paliativos que aún no llegan. Reserva γ = ${Math.round(prop.gamma * 100)}%.`;
-    const ref = prop.greedy ? `Regla de referencia (greedy, Pham et al.): inicio el ${corta(prop.greedy.t)} en Sillón ${prop.greedy.l + 1}.`
+    const ref = prop.greedy ? `Regla de referencia (greedy, Pham et al.): inicio el ${corta(prop.greedy.t)} en ${nomSillon(prop.greedy.l)}.`
                             : 'Regla de referencia (greedy, Pham et al.): sin fecha disponible.';
     let html = `<div class="resumen">${resumen}<br><span class="ref">${esc(proto.nombre)} · ${proto.offsets.length} sesiones de ${prop.dur * cfg.BLOQUE_MIN} min · ${agudezaTxt(prop.kappa, prop.kc, prop.expo)} · control hoy, inicio hasta el ${corta(prop.limVentana)} · plazo GES ${corta(prop.d)} (${c.plazo_corridos} días corridos)</span></div>`;
     if (prop.reacomodo) html += tarjetaOpcion('reacomodo');
@@ -207,7 +212,7 @@
       gestion.horaSel = sugerir !== false && sug ? gestion.horas.opciones.indexOf(sug) : actual;
       if (gestion.tab === 'hora') previsualizarHora();
     }
-    resaltado = ses.pid; diaVista = ses.dia;
+    resaltado = ses.pid; diaVista = ses.dia; verSala(ses.l);
     $('cajaUnidad').open = false; $('cajaIngreso').open = false;      // la gestion ocupa el lugar de los desplegables
     render();
     if (sugerir !== false) $('cajaGestion').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -227,13 +232,13 @@
     const pv = r.previas[op];
     previaGestion = { agenda: pv.agenda, foco: new Set(pv.pac.sesiones.slice(r.prop.k)), movidas: new Set(pv.cambios.map(x => x.id)),
       texto: `Vista previa del <b>reagendamiento (${op === 'reacomodo' ? 'opción B, con reacomodo' : 'opción A'})</b>` };
-    diaVista = r.prop[op].t;
+    diaVista = r.prop[op].t; verSala(r.prop[op].l);
   }
   function previsualizarToxicidad() {
     const tx = gestion.tox, pv = tx.previa;
     previaGestion = { agenda: pv.agenda, foco: new Set(pv.pac.sesiones.slice(tx.prop.k)), movidas: new Set(pv.cambios.map(x => x.id)),
       texto: 'Vista previa de la <b>reasignación por toxicidad o control</b>' };
-    diaVista = tx.prop[tx.prop.opcion].t;
+    diaVista = tx.prop[tx.prop.opcion].t; verSala(tx.prop[tx.prop.opcion].l);
   }
   function buscarReagenda() {
     const noAntes = $('gNoAntes').value === '' ? null : +$('gNoAntes').value;
@@ -255,14 +260,14 @@
     const mov = delta === 0 ? 'misma fecha' : delta > 0 ? `se posterga ${plural(delta, 'día hábil', 'días hábiles')}` : `se adelanta ${plural(-delta, 'día hábil', 'días hábiles')}`;
     let ges = '';
     if (pr.completo) { const ok = corridos(p.a, sol.t) <= catCfg(p.cat).plazo_corridos; ges = `<span class="ges ${ok ? 'ok' : 'no'}">${ok ? 'Dentro de plazo GES' : 'Fuera de plazo GES'}</span>`; }
-    const exc = agenda.srv.excesoIncremental(pr.rel.map(o => sol.t + o), pr.kappa)[sol.s];
+    const exc = agenda.srv.excesoIncremental(pr.rel.map(o => sol.t + o), pr.kappa, agenda.srv.salaDe[sol.l])[sol.s];
     const titulo = op === 'estandar' ? 'Opción A · Mejor cupo del modelo'
       : `Opción B · ${pr.estandar ? plural(pr.estandar.t - sol.t, 'día hábil', 'días hábiles') + ' antes' : 'Cupo'} con reacomodo`;
     return `<div class="opcion ${r.opcionSel === op ? 'sel' : ''}" data-rop="${op}">
       <h4><span>${titulo}</span>${ges}</h4>
       <div class="det">
         <div><b>Desde:</b> ${larga(sol.t)}, ${hora(pv.agenda.sesiones[ids[0]].bloque)} (${mov})</div>
-        <div><b>Sillón ${sol.l + 1}</b> · ${plural(ids.length, 'sesión', 'sesiones')} con el espaciado del protocolo</div>
+        <div><b>${nomSillon(sol.l)}</b> · ${plural(ids.length, 'sesión', 'sesiones')} con el espaciado del protocolo</div>
         ${chipsSesiones(pv.agenda, ids)}
         ${mismo ? '<div class="ref">Es el mismo cupo que tiene hoy: no hay uno mejor con estas condiciones.</div>' : ''}
         ${exc > 0 ? `<div class="ref">Agrega ${num(exc, 0)} punto(s) de sobrecarga de enfermería.</div>` : ''}
@@ -281,7 +286,7 @@
       <div class="ficha"><span class="punto" style="background:${COLORES[catNom(p.cat)]}"></span><b>${esc(p.pid)} · ${esc(p.nombre)}</b>
         <div>${esc(tipoNom(p.cat))} (${catCfg(p.cat).grupo.toLowerCase()}) · ${agudezaTxt(ses.kappa, p.kc != null ? p.kc : ses.kappa, ag_expo(p.prot))}</div>
         <div>${esc(proto.nombre)} (${esc(proto.esquema)}) · sesión ${n} de ${tot}</div>
-        <div><b>${larga(ses.dia)}</b> · ${hora(ses.bloque)}–${hora(ses.bloque + ses.dur)} · Sillón ${ses.l + 1}</div>
+        <div><b>${larga(ses.dia)}</b> · ${hora(ses.bloque)}–${hora(ses.bloque + ses.dur)} · ${nomSillon(ses.l)}</div>
         ${p.previo ? `<div class="ref">Paciente en tratamiento al iniciar la agenda${p.sesionesPrevias ? ` (${p.sesionesPrevias} sesión(es) ya realizadas)` : ''}.</div>`
                    : `<div class="ref">Admitido el ${corta(p.a)} · inicio ${corta(p.inicio)} · ${cumpleGes(p) ? 'dentro' : 'fuera'} de plazo GES${p.reagendas ? ` · reagendado ${p.reagendas} vez/veces` : ''}</div>`}
         ${chipsSesiones(agenda, p.sesiones)}
@@ -292,7 +297,7 @@
     if (gestion.msg) h += gestion.msg;
     if (gestion.tab === 'hora') {
       const { opciones, sugerida } = gestion.horas;
-      const etiqueta = o => `${hora(o.bloque)}–${hora(o.bloque + ses.dur)} · Sillón ${o.l + 1}` +
+      const etiqueta = o => `${hora(o.bloque)}–${hora(o.bloque + ses.dur)} · ${nomSillon(o.l)}` +
         (o.actual ? ' (actual)' : '') + (o === sugerida ? ' ★ sugerida' : '') +
         (o.desplaza ? ` · mueve la hora de ${plural(o.desplaza, 'sesión', 'sesiones')}` : '') +
         (o.sobrecarga ? ' · sobrecarga del personal de enfermería' : '');
@@ -331,7 +336,7 @@
         if (pr.reacomodo) h += tarjetaReagenda('reacomodo');
         if (pr.estandar) h += tarjetaReagenda('estandar');
         else h += '<div class="resumen"><b>Sin cupo</b> en el horizonte con estas condiciones.</div>';
-        if (pr.completo) h += `<div class="ref">${pr.greedy ? `Regla de referencia (greedy, Pham et al.): ${corta(pr.greedy.t)} en Sillón ${pr.greedy.l + 1}.` : 'Regla de referencia (greedy): sin cupo.'}</div>`;
+        if (pr.completo) h += `<div class="ref">${pr.greedy ? `Regla de referencia (greedy, Pham et al.): ${corta(pr.greedy.t)} en ${nomSillon(pr.greedy.l)}.` : 'Regla de referencia (greedy): sin cupo.'}</div>`;
       }
     } else if (gestion.tab === 'toxicidad') {
       const dmax = cfg.DELTA_MAX, tx = gestion.tox;
@@ -347,7 +352,7 @@
           const sol = pr[op], pv = tx.previa, primera = pv.agenda.sesiones[pv.pac.sesiones[pr.k]];
           h += `<div class="opcion sel"><h4><span>Reasignación propuesta${op === 'reacomodo' ? ' (con reacomodo)' : ''}</span>` +
             `<span class="ges ${pr.dentroTol ? 'ok' : 'no'}">${pr.dentroTol ? 'Dentro de la tolerancia' : 'Fuera de la tolerancia: avisar al oncólogo'}</span></h4>
-            <div class="det"><div><b>Nuevo inicio:</b> ${larga(sol.t)}, ${hora(primera.bloque)} · Sillón ${sol.l + 1}</div>
+            <div class="det"><div><b>Nuevo inicio:</b> ${larga(sol.t)}, ${hora(primera.bloque)} · ${nomSillon(sol.l)}</div>
               <div>Se posterga ${plural(sol.t - pr.original, 'día hábil', 'días hábiles')} (tolerancia: hasta el ${corta(pr.limiteTol)}, ${dmax} días hábiles ≈ 7 corridos)</div>
               ${chipsSesiones(pv.agenda, pv.pac.sesiones.slice(pr.k))}
               <div class="ref">Aviso a farmacia: no preparar las drogas del ${corta(pr.original)}.</div></div>
@@ -378,10 +383,10 @@
     if (seg) { [...seg.parentNode.children].forEach(x => x.classList.toggle('on', x === seg)); return; }
     if (t.closest('#gAplicarHora')) {
       const o = gestion.horas.opciones[gestion.horaSel], sid = gestion.sid, antes = agenda.sesiones[sid];
-      const desc = `Sillón ${antes.l + 1} ${hora(antes.bloque)}`;
+      const desc = `${nomSillon(antes.l)} ${hora(antes.bloque)}`;
       const res = agenda.aplicarHora(sid, o.l, o.s, o.pos), otras = res.cambios.filter(x => x.id !== sid).length;
       guardar(); const id = sid; abrirGestion(id, 'hora', false);
-      gestion.msg = `<div class="resumen ok-msg">Cambio aplicado: de ${desc} a <b>Sillón ${o.l + 1} ${hora(agenda.sesiones[id].bloque)}</b>${otras ? ` · se ajustó la hora de ${plural(otras, 'otra sesión', 'otras sesiones')}` : ''}.</div>`;
+      gestion.msg = `<div class="resumen ok-msg">Cambio aplicado: de ${desc} a <b>${nomSillon(o.l)} ${hora(agenda.sesiones[id].bloque)}</b>${otras ? ` · se ajustó la hora de ${plural(otras, 'otra sesión', 'otras sesiones')}` : ''}.</div>`;
       render(); return;
     }
     if (t.closest('#gGuardarDatos')) {
@@ -404,9 +409,9 @@
     }
     if (t.closest('#gToxConfirmar')) {
       const pr = gestion.tox.prop, res = agenda.aplicarReagenda(pr, pr.opcion), p = res.pac, primera = agenda.sesiones[p.sesiones[pr.k]];
-      guardar(); cerrarGestion(); resaltado = p.pid; diaVista = primera.dia;
+      guardar(); cerrarGestion(); resaltado = p.pid; diaVista = primera.dia; verSala(primera.l);
       aviso = `<div class="resumen ok-msg"><b>${esc(p.pid)} reasignado por toxicidad o control.</b> Desde el ${larga(primera.dia)} a las ${hora(primera.bloque)}, ` +
-              `Sillón ${primera.l + 1}${pr.dentroTol ? '' : ' (fuera de la tolerancia: avisar al oncólogo)'}. ` +
+              `${nomSillon(primera.l)}${pr.dentroTol ? '' : ' (fuera de la tolerancia: avisar al oncólogo)'}. ` +
               `<b>Aviso a farmacia:</b> no preparar las drogas del ${corta(pr.original)}. El cupo liberado queda disponible para otros pacientes.` +
               (res.cambios.length ? ` Se ajustaron ${plural(res.cambios.length, 'sesión', 'sesiones')} de otros pacientes.` : '') + '</div>';
       render(); ($('cajaIngreso').open = true, $('cajaIngreso')).scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
@@ -423,8 +428,8 @@
     if (reag) {
       const op = reag.dataset.reagendar, r = gestion.reag, res = agenda.aplicarReagenda(r.prop, op);
       const p = res.pac, primera = agenda.sesiones[p.sesiones[r.prop.k]], movidas = res.cambios.length;
-      guardar(); cerrarGestion(); resaltado = p.pid; diaVista = primera.dia;
-      aviso = `<div class="resumen ok-msg"><b>${esc(p.pid)} reagendado.</b> Desde el ${larga(primera.dia)} a las ${hora(primera.bloque)}, Sillón ${primera.l + 1}.` +
+      guardar(); cerrarGestion(); resaltado = p.pid; diaVista = primera.dia; verSala(primera.l);
+      aviso = `<div class="resumen ok-msg"><b>${esc(p.pid)} reagendado.</b> Desde el ${larga(primera.dia)} a las ${hora(primera.bloque)}, ${nomSillon(primera.l)}.` +
               (movidas ? ` Se ajustaron ${plural(movidas, 'sesión', 'sesiones')} de otros pacientes.` : '') + '</div>';
       render(); ($('cajaIngreso').open = true, $('cajaIngreso')).scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
     }
@@ -466,12 +471,14 @@
       h += `<div class="turno-cab" style="left:${pct(i)};width:${pct(f - i)}"><b>Turno ${cfg.NOMBRES_TURNO[s]}</b></div>`;
     });
     h += '</div></div>';
+    document.querySelectorAll('#salaSel button').forEach(b => b.classList.toggle('on', +b.dataset.sala === salaVista));
     for (let l = 0; l < srv.L; l++) {
+      if (srv.K > 1 && srv.salaDe[l] !== salaVista) continue;
       let usado = 0; for (let s = 0; s < srv.S; s++) usado += srv.cap[s] - srv.libre[srv.i(l, d, s)];
-      h += `<div class="fila"><div class="nombre">Sillón ${l + 1}<small>${Math.round(usado / cfg.CAP_DIA * 100)}% ocupado</small></div><div class="pista">`;
+      h += `<div class="fila"><div class="nombre">Sillón ${srv.K > 1 ? numEnSala(l) : l + 1}<small>${Math.round(usado / cfg.CAP_DIA * 100)}% ocupado</small></div><div class="pista">`;
       if (!srv.disp[srv.d(l, d)]) h += `<div class="bloqueo fuera" style="left:0;width:100%">Fuera de servicio</div>`;
       else cfg.TURNOS.forEach(([i, f], s) => {
-        if (!srv.abierto[srv.i(l, d, s)] && srv.equiposLibres(d, s) <= 0)
+        if (!srv.abierto[srv.i(l, d, s)] && srv.equiposLibres(d, s, srv.salaDe[l]) <= 0)
           h += `<div class="bloqueo sinenf" style="left:${pct(i)};width:${pct(f - i)}">Sin personal de enfermería para este sillón</div>`;
       });
       for (let s = 0; s < srv.S; s++) for (const id of ag.orden.get(srv.i(l, d, s)) || []) {
@@ -530,7 +537,7 @@
            `<td><span class="punto" style="background:${COLORES[catNom(p.cat)]}"></span>${esc(catCfg(p.cat).corto)}</td>` +
            `<td>${esc(cfg.PROTOCOLOS[p.prot].nombre)}</td><td title="cuidado ${p.kc != null ? p.kc : '—'} · exposición ${ag_expo(p.prot)}">${p.kappa}</td><td>${p.previo ? '—' : corta(p.a)}</td><td>${p.inicio >= 0 ? corta(p.inicio) : 'antes del día 1'}</td>` +
            `<td>${p.previo ? '—' : (p.inicio - p.a) + ' d'}</td><td>${ok === null ? '—' : `<span class="ges ${ok ? 'ok' : 'no'}">${ok ? 'Cumple' : 'No cumple'}</span>`}</td>` +
-           `<td>Sillón ${p.sillon + 1}</td><td>${prox ? corta(prox.dia) + ' ' + hora(prox.bloque) : p.canceladas ? 'cancelado' : 'terminado'}</td>` +
+           `<td>${nomSillon(p.sillon)}</td><td>${prox ? corta(prox.dia) + ' ' + hora(prox.bloque) : p.canceladas ? 'cancelado' : 'terminado'}</td>` +
            `<td>${p.previo || catCfg(p.cat).urgente ? '—' : num(p.w)}</td><td>${estado}</td></tr>`;
     }
     $('tabla').innerHTML = h;
@@ -538,21 +545,27 @@
 
   function render() {
     $('hoyFecha').textContent = larga(agenda.diaActual);
-    const met = datos.metricas[String(agenda.L)];
-    $('cfgModelo').textContent = `Modelo activo: XGBoost F3 para ${agenda.L} sillones, entrenado con ${met.instancias} instancias del régimen alternante ` +
-      `(λ = ${num(met.lam, 2)}): R² ${num(met.R2, 2)} y error medio ${num(met.MAE)} días en instancias de prueba.`;
+    const met = datos.metricas[String(agenda.Lmodelo)];
+    $('cfgModelo').textContent = `Modelo activo: XGBoost F3 entrenado para ${agenda.Lmodelo} sillones (${met.instancias} instancias del régimen alternante; ` +
+      `R² ${num(met.R2, 2)}, error medio ${num(met.MAE)} días)` + (agenda.Lmodelo !== agenda.L ? `, con la capacidad libre escalada a los ${agenda.L} sillones de INCANCER.` : '.') +
+      ` Pacientes nuevos por día en la simulación: ${num(agenda.tasaLlegadas(), 1)}${agenda.opts.lam == null ? ' (automático; escribe un valor para fijarlo)' : ''}.`;
+    $('cfgLam').placeholder = `Automático: ${num(agenda.tasaLlegadas(), 1)}`;
+    if (agenda.srv.K > 1) for (let k = 0; k < 2; k++) {
+      const x = agenda.opts.salas[k];
+      $('salaInfo' + k).textContent = `${x.n} sillones · ${x.enf} profesional${x.enf > 1 ? 'es' : ''} de enfermería y ${x.tens} TENS`;
+    }
     document.querySelectorAll('.v-ratio').forEach(e => { e.textContent = agenda.opts.ratio; });
     document.querySelectorAll('.v-m').forEach(e => { e.textContent = agenda.opts.m; });
     renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep();
   }
 
   function descargarCsv() {
-    const ag = agenda, filas = [['id', 'nombre', 'tipo', 'esquema', 'agudeza', 'exposicion', 'drogas_tabla1_niosh', 'sesion', 'fecha', 'hora_inicio', 'hora_fin', 'sillon', 'tipo_ingreso']];
+    const ag = agenda, filas = [['id', 'nombre', 'tipo', 'esquema', 'agudeza', 'exposicion', 'drogas_tabla1_niosh', 'sesion', 'fecha', 'hora_inicio', 'hora_fin', 'sala', 'sillon', 'tipo_ingreso']];
     for (const p of ag.pacientes) p.sesiones.forEach(id => {
       const x = ag.sesiones[id], f = fecha(x.dia);
       filas.push([p.pid, p.nombre, tipoNom(p.cat), cfg.PROTOCOLOS[p.prot].nombre, x.kappa, ag_expo(p.prot), cfg.PROTOCOLOS[p.prot].drogas_t1.join(', '), numSesion(ag, p, id),
         `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`,
-        hora(x.bloque), hora(x.bloque + x.dur), x.l + 1, p.previo ? 'en tratamiento' : 'ingreso manual']);
+        hora(x.bloque), hora(x.bloque + x.dur), salaDe(x.l) + 1, numEnSala(x.l), p.previo ? 'en tratamiento' : 'ingreso manual']);
     });
     const csv = '﻿' + filas.map(f => f.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
     const a = document.createElement('a');
@@ -609,7 +622,7 @@
       if (conf) { confirmar(conf.dataset.confirmar); return; }
       if (e.target.id === 'btnCancelar') { limpiarPropuesta(); aviso = ''; render(); return; }
       const card = e.target.closest('.opcion');
-      if (card && card.dataset.op !== opcionSel) { opcionSel = card.dataset.op; diaVista = prop[opcionSel].t; render(); }
+      if (card && card.dataset.op !== opcionSel) { opcionSel = card.dataset.op; diaVista = prop[opcionSel].t; verSala(prop[opcionSel].l); render(); }
     };
     $('cajaGestion').onclick = eventosGestion;
     $('cajaGestion').onchange = e => {
@@ -619,6 +632,7 @@
     $('btnAnt').onclick = () => { diaVista = Math.max(0, diaVista - 1); render(); };
     $('btnSig').onclick = () => { diaVista = Math.min(agenda.T - 1, diaVista + 1); render(); };
     $('btnHoy').onclick = () => { diaVista = agenda.diaActual; render(); };
+    $('salaSel').onclick = e => { const b = e.target.closest('button[data-sala]'); if (b) { salaVista = +b.dataset.sala; render(); } };
     $('franja').onclick = e => { const b = e.target.closest('button'); if (b) { diaVista = +b.dataset.dia; irA('calendario'); render(); } };
     $('soloManuales').onchange = renderTabla;
     $('tabla').onclick = e => {
@@ -653,7 +667,7 @@
   }
 
   // ── Inicio ──
-  fetch('modelo.json?v=202611281800').then(r => r.json()).then(j => {
+  fetch('modelo.json?v=202611281900').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
     $('cfgM').value = cfg.M_AGUDEZA;

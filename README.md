@@ -5,6 +5,7 @@ Prototipo web de la tesis de Magíster (UAI) de Sebastián Lebuy, profesor guía
 Agenda pacientes de quimioterapia con el modelo final de la tesis:
 
 - agendamiento online basado en predicción de Pham et al. (2023), con un regresor XGBoost (estado F3) exportado a JavaScript;
+- dos salas de INCANCER (7 y 12 sillones) agendadas como un bloque de 19 sillones, con personal de enfermería fijo en cada sala;
 - servidor tripartito de Karakaya, Gul y Çelik (2023): sillón × personal de enfermería × carga de enfermería, con turnos AM y PM del personal en el motor y un calendario continuo de 08:00 a 16:00 (el paciente no elige turno);
 - tres tipos de paciente con plazos GES de Chile: cuidados paliativos (prioritario, 5 días), tratamiento primario (30 días) y tratamiento adyuvante (20 días);
 - agudeza 1 a 3 = el mayor nivel entre el cuidado de enfermería y la exposición del personal a drogas de la Tabla 1 de NIOSH (2024), con el Índice de Contacto Citotóxico semanal (MINSAL, 2016) como indicador;

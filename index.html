@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202611281800">
+<link rel="stylesheet" href="estilos.css?v=202611281900">
 </head>
 <body>
 <div class="app" id="app">
@@ -51,8 +51,14 @@
     <details class="caja" id="cajaUnidad">
       <summary>Configuración de la unidad</summary>
       <div class="campos desp">
-        <label>Sillones de quimioterapia
-          <select id="cfgSillones"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></label>
+        <div class="unidad-info"><b>INCANCER · 2 salas, 19 sillones</b>
+          <span>Sala 1: 7 sillones · 1 TENS &nbsp;·&nbsp; Sala 2: 12 sillones · 1 TENS. El personal de cada sala atiende solo sus sillones.</span></div>
+        <div class="dos">
+          <label>Profesionales de enfermería en la sala 1
+            <input id="cfgEnf1" type="number" min="1" max="7" value="1"></label>
+          <label>Profesionales de enfermería en la sala 2
+            <input id="cfgEnf2" type="number" min="1" max="12" value="2"></label>
+        </div>
         <label>Régimen de restricción
           <select id="cfgRegimen">
             <option value="alternante">Alternante (semanas de sillón y de enfermería limitante)</option>
@@ -66,8 +72,8 @@
             <input id="cfgM" type="number" min="3" max="20" value="11"></label>
         </div>
         <div class="dos">
-          <label>Sillones por profesional de enfermería (al generar)
-            <input id="cfgRatio" type="number" min="1" max="4" value="2"></label>
+          <label>Pacientes nuevos por día (simulación)
+            <input id="cfgLam" type="number" min="1" max="30" step="0.1" value=""></label>
           <label>Semilla
             <input id="cfgSemilla" type="number" min="1" max="99999" value="42"></label>
         </div>
@@ -108,6 +114,10 @@
         </div>
         <div class="principal">
     <section class="caja">
+      <div class="salas-sel" id="salaSel" role="tablist" aria-label="Sala que se muestra">
+        <button type="button" data-sala="0" class="on" role="tab"><b>Sala 1</b><span id="salaInfo0">7 sillones</span></button>
+        <button type="button" data-sala="1" role="tab"><b>Sala 2</b><span id="salaInfo1">12 sillones</span></button>
+      </div>
       <div class="cab-cal">
         <button id="btnAnt" class="sec" aria-label="Día anterior">‹</button>
         <div class="fecha-cal"><b id="calFecha"></b><span id="calSub"></span></div>
@@ -159,13 +169,13 @@
         </div>
         <article class="documento">
       <div class="explica">
-        <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023). Un paciente se atiende en un sillón y turno solo si el sillón está en servicio, el personal de enfermería presente alcanza a cubrirlo (cada profesional cubre <span class="v-ratio">2</span> sillones) y se registra la carga del turno (suma de agudezas, máximo <span class="v-m">11</span> puntos por profesional). El personal de enfermería trabaja en turnos AM (08:00–12:00) y PM (12:00–16:00): el motor asigna cada sesión dentro de un turno y considera la dotación y la carga de cada uno, pero el paciente no elige turno y el calendario se muestra continuo.</p>
+        <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023), aplicado a las dos salas de INCANCER. Para agendar, los 19 sillones forman un solo bloque: un paciente puede quedar en cualquier sillón de cualquier sala. El personal, en cambio, es fijo en cada sala y no atiende en la otra: en la sala 1, 1 profesional de enfermería cubre sus 7 sillones; en la sala 2, 2 profesionales cubren 12 (6 cada uno), con 1 TENS por sala. Un sillón solo se puede usar en un turno si está en servicio y el personal presente en su sala alcanza a cubrirlo; si falta la única profesional de la sala 1, esa sala no atiende ese turno. La carga de enfermería (suma de agudezas) se mide por sala y turno, con un máximo de <span class="v-m">11</span> puntos por profesional; los TENS no suman capacidad de carga. El personal trabaja en turnos AM (08:00–12:00) y PM (12:00–16:00): el motor asigna cada sesión dentro de un turno, pero el paciente no elige turno.</p>
         <p><b>Tres tipos de paciente.</b> <i>Cuidados paliativos</i> (prioritario, plazo GES de 5 días): no espera y va al primer cupo disponible. <i>Tratamiento primario</i> (30 días; incluye la quimioterapia antes de operar) y <i>tratamiento adyuvante</i> (20 días; después de la cirugía) son programados: un regresor XGBoost, entrenado con soluciones óptimas que conocen el futuro, predice cuántos días conviene esperar según el estado de la agenda, para dejar espacio a los paliativos que aún no llegan. Esa espera se acota a la <b>ventana de 7 días corridos tras el control</b> con el oncólogo, y se respeta la reserva γ para pacientes paliativos. Todas las sesiones del esquema quedan reservadas en el mismo sillón, en las fechas que fija el protocolo.</p>
         <p><b>Agudeza y exposición del personal.</b> La agudeza (1, 2 o 3) es el mayor nivel entre el cuidado de enfermería que requiere el paciente y la exposición del personal a drogas peligrosas: un esquema sin drogas de la Tabla 1 de NIOSH (2024) por vena es nivel 1; con una, nivel 2; con dos o más, nivel 3. La suma de agudezas de cada turno es la carga de enfermería. Como la exposición sube la agudeza media (de 1,4 a 2,6), la capacidad m se reescaló de 6 a 11 puntos por turno para conservar la calibración. El ICC semanal del protocolo MINSAL (2016) se muestra como indicador, no como restricción.</p>
-        <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón del mismo día, se ofrece como segunda opción. A esos pacientes no les cambia la fecha ni el esquema: solo el sillón y la hora.</p>
+        <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón de la misma sala y el mismo día, se ofrece como segunda opción. A esos pacientes no les cambia la fecha ni el esquema: solo el sillón y la hora.</p>
         <p><b>Toxicidad o control cancelado.</b> En una sesión futura, la pestaña <i>Toxicidad o control</i> posterga el resto del ciclo en bloque (de 1 a 5 días hábiles, unos 7 corridos), y el motor elige solo el mejor cupo: el inicio más temprano y, ante empate, el que no mueve a otros pacientes. Libera el sillón para otros pacientes, genera el aviso a farmacia y advierte si la postergación queda fuera de la tolerancia. También se puede omitir solo esa sesión.</p>
         <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario: <i>Cambiar hora</i>, <i>Editar datos</i> (duración, agudeza por cuidado y nombre), <i>Toxicidad o control</i>, <i>Reagendar</i> (el regresor recalcula la espera si el paciente aún no empieza) y <i>Cancelar</i>. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
-        <p><b>Supuestos.</b> Todos los pacientes son simulados y los datos se guardan solo en este navegador. La mezcla de tipos (20 % paliativos, 40 % primario, 40 % adyuvante) y los esquemas habituales de cada tipo son supuestos ilustrativos. El regresor se entrenó con la configuración anterior de categorías; se reutiliza porque sus variables son numéricas (estado de la agenda, preparación, sesiones, plazo, duración y agudeza). Aún no se modelan las salas ni los TENS, ni la tolerancia de ±1 día por sesión. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
+        <p><b>Supuestos.</b> Todos los pacientes son simulados y los datos se guardan solo en este navegador. La mezcla de tipos (20 % paliativos, 40 % primario, 40 % adyuvante) y los esquemas habituales de cada tipo son supuestos ilustrativos. El regresor se entrenó con la configuración anterior de categorías; se reutiliza porque sus variables son numéricas (estado de la agenda, preparación, sesiones, plazo, duración y agudeza). El regresor existe para 4, 6, 8 y 10 sillones: con 19 se usa el de 10 y la capacidad libre que mira se escala a 10 sillones. Los pacientes nuevos por día de la simulación se escalan a los sillones que el personal alcanza a cubrir en promedio (unos 11 por día). Los TENS se registran, pero no suman capacidad de carga. Aún no se modela la tolerancia de ±1 día por sesión. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
       </div>
         </article>
       </section>
@@ -176,7 +186,7 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611281800"></script>
-<script src="app.js?v=202611281800"></script>
+<script src="motor.js?v=202611281900"></script>
+<script src="app.js?v=202611281900"></script>
 </body>
 </html>

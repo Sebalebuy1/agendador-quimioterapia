@@ -38,43 +38,63 @@
   }
 
   // ── Servidor ────────────────────────────────────────────────────────────────────────────────
+  // Sillones agrupados en salas (por defecto una sola). Para agendar, todos los sillones forman un solo bloque;
+  // el personal de enfermeria es fijo en cada sala: cubre solo los sillones de su sala, y la carga de enfermeria
+  // (suma de agudezas) se mide por sala y turno. dotacion[(t * S + s) * K + k] = profesionales presentes en la sala k.
   class Servidor {
     constructor(cfg, L, T, opts) {
       this.cfg = cfg; this.L = L; this.T = T; this.S = cfg.TURNOS.length;
       this.cap = cfg.TURNOS.map(([i, f]) => f - i);
       this.ratio = opts.ratio; this.m = opts.m; this.conAgudeza = opts.conAgudeza !== false;
+      // Salas: tamano y sillones por profesional (cobertura). Sin salas: una sola, con la razon opts.ratio.
+      const salas = opts.salas && opts.salas.length ? opts.salas : [{ n: L, enf: Math.ceil(L / opts.ratio), ratio: opts.ratio }];
+      this.K = salas.length; this.salas = salas;
+      this.salaDe = new Int32Array(L); this.ratioSala = salas.map(x => x.ratio != null ? x.ratio : x.n / Math.max(x.enf, 1));
+      let l0 = 0; salas.forEach((x, k) => { for (let l = l0; l < l0 + x.n && l < L; l++) this.salaDe[l] = k; l0 += x.n; });
       const n = L * T * this.S;
       this.libre = new Float64Array(n); this.abierto = new Uint8Array(n); this.carga = new Float64Array(n);
       for (let l = 0; l < L; l++) for (let t = 0; t < T; t++) for (let s = 0; s < this.S; s++) this.libre[this.i(l, t, s)] = this.cap[s];
       this.disp = new Uint8Array(L * T).fill(1);
-      this.dotacion = new Int32Array(T * this.S);
+      this.dotacion = new Int32Array(T * this.S * this.K);
     }
     i(l, t, s) { return (l * this.T + t) * this.S + s; }
     d(l, t) { return l * this.T + t; }
-    abiertos(t, s) { let c = 0; for (let l = 0; l < this.L; l++) c += this.abierto[this.i(l, t, s)]; return c; }
-    cubribles(t, s) { return this.dotacion[t * this.S + s] * this.ratio; }
-    equiposLibres(t, s) { return this.cubribles(t, s) - this.abiertos(t, s); }
-    cargaTurno(t, s) { let c = 0; for (let l = 0; l < this.L; l++) c += this.carga[this.i(l, t, s)]; return c; }
-    capCarga(t, s) { return this.m * this.dotacion[t * this.S + s]; }
-    cargaPorEnf(t, s) { return this.cargaTurno(t, s) / Math.max(this.dotacion[t * this.S + s], 1); }
-    ocupacion(t) {
-      let u = 0;
-      for (let l = 0; l < this.L; l++) for (let s = 0; s < this.S; s++) u += this.cap[s] - this.libre[this.i(l, t, s)];
-      return u / (this.L * this.cap.reduce((a, b) => a + b, 0));
+    di(t, s, k) { return (t * this.S + s) * this.K + (k || 0); }
+    sillonesSala(k) { const r = []; for (let l = 0; l < this.L; l++) if (this.salaDe[l] === k) r.push(l); return r; }
+    // Sin 'k' se suma sobre todas las salas (indicadores); las decisiones siempre se toman por sala
+    abiertos(t, s, k) { let c = 0; for (let l = 0; l < this.L; l++) if (k == null || this.salaDe[l] === k) c += this.abierto[this.i(l, t, s)]; return c; }
+    dot(t, s, k) { if (k != null) return this.dotacion[this.di(t, s, k)]; let c = 0; for (let q = 0; q < this.K; q++) c += this.dotacion[this.di(t, s, q)]; return c; }
+    cubribles(t, s, k) {
+      if (k == null) { let c = 0; for (let q = 0; q < this.K; q++) c += this.cubribles(t, s, q); return c; }
+      const n = this.K === 1 ? Infinity : this.salas[k].n;
+      return Math.min(n, Math.floor(this.dot(t, s, k) * this.ratioSala[k] + 1e-9));
     }
-    excesoIncremental(dias, kappa) {
+    equiposLibres(t, s, k) { return this.cubribles(t, s, k) - this.abiertos(t, s, k); }
+    cargaTurno(t, s, k) { let c = 0; for (let l = 0; l < this.L; l++) if (k == null || this.salaDe[l] === k) c += this.carga[this.i(l, t, s)]; return c; }
+    capCarga(t, s, k) { return this.m * this.dot(t, s, k); }
+    cargaPorEnf(t, s, k) { return this.cargaTurno(t, s, k) / Math.max(this.dot(t, s, k), 1); }
+    ocupacion(t, k) {
+      let u = 0, n = 0;
+      for (let l = 0; l < this.L; l++) {
+        if (k != null && this.salaDe[l] !== k) continue;
+        n++; for (let s = 0; s < this.S; s++) u += this.cap[s] - this.libre[this.i(l, t, s)];
+      }
+      return u / (Math.max(n, 1) * this.cap.reduce((a, b) => a + b, 0));
+    }
+    // Exceso de carga que agrega 'kappa' en la sala k (por turno)
+    excesoIncremental(dias, kappa, k) {
       const r = new Array(this.S).fill(0);
       for (const t of dias) for (let s = 0; s < this.S; s++) {
-        const ct = this.cargaTurno(t, s), cap = this.capCarga(t, s);
+        const ct = this.cargaTurno(t, s, k || 0), cap = this.capCarga(t, s, k || 0);
         r[s] += Math.max(ct + kappa - cap, 0) - Math.max(ct - cap, 0);
       }
       return r;
     }
-    // Sillon-turno utilizable el dia t (misma regla que Servidor.inicios_factibles en Python)
+    // Sillon-turno utilizable el dia t: abierto con espacio, o cerrado en servicio y con personal libre en su sala
     ok(l, t, s, dur, reserva, kEq) {
-      const k = this.i(l, t, s);
-      if (this.abierto[k]) return (this.libre[k] - reserva) >= dur;
-      return !!this.disp[this.d(l, t)] && (this.equiposLibres(t, s) - 1) >= kEq && (this.cap[s] - reserva) >= dur;
+      const q = this.i(l, t, s);
+      if (this.abierto[q]) return (this.libre[q] - reserva) >= dur;
+      return !!this.disp[this.d(l, t)] && (this.equiposLibres(t, s, this.salaDe[l]) - 1) >= kEq && (this.cap[s] - reserva) >= dur;
     }
     // Primera fecha elegible desde 'desde': {t, l, s} o null. 'turnos' restringe los turnos posibles.
     primerDiaElegible(desde, offs, dur, gamma, kEq, kappa, turnos) {
@@ -82,7 +102,8 @@
       if (desde > hasta) return null;
       const reserva = this.cap.map(c => gamma * c);
       for (let t = desde; t <= hasta; t++) {
-        let mejor = null, mejorCosto = Infinity, exc = null;
+        let mejor = null, mejorCosto = Infinity;
+        const exc = new Array(this.K).fill(null);
         for (let l = 0; l < this.L; l++) for (let s = 0; s < this.S; s++) {
           if (turnos && !turnos.includes(s)) continue;
           let fact = true, nuevas = 0;
@@ -93,8 +114,9 @@
           if (!fact) continue;
           let costo = nuevas;
           if (this.conAgudeza && kappa) {
-            if (!exc) exc = this.excesoIncremental(offs.map(o => t + o), kappa);
-            costo += 1000 * exc[s];
+            const k = this.salaDe[l];
+            if (!exc[k]) exc[k] = this.excesoIncremental(offs.map(o => t + o), kappa, k);
+            costo += 1000 * exc[k][s];
           }
           if (costo < mejorCosto) { mejorCosto = costo; mejor = { t, l, s }; }
         }
@@ -104,34 +126,36 @@
     }
     reservar(t, l, s, offs, dur, kappa) {
       for (const o of offs) {
-        const k = this.i(l, t + o, s);
-        this.libre[k] -= dur; this.abierto[k] = 1; if (kappa) this.carga[k] += kappa;
+        const q = this.i(l, t + o, s);
+        this.libre[q] -= dur; this.abierto[q] = 1; if (kappa) this.carga[q] += kappa;
       }
     }
+    // Tras recortar el calentamiento, la dotacion de cada sala alcanza para los sillones que ya estan abiertos
     ajustarDotacion() {
-      for (let t = 0; t < this.T; t++) for (let s = 0; s < this.S; s++) {
-        const nec = Math.ceil(this.abiertos(t, s) / this.ratio), k = t * this.S + s;
-        if (nec > this.dotacion[k]) this.dotacion[k] = nec;
+      for (let t = 0; t < this.T; t++) for (let s = 0; s < this.S; s++) for (let k = 0; k < this.K; k++) {
+        const nec = Math.ceil(this.abiertos(t, s, k) / this.ratioSala[k] - 1e-9), q = this.di(t, s, k);
+        if (nec > this.dotacion[q]) this.dotacion[q] = nec;
       }
     }
     // Estado F3 (Pham et al. adaptado): capacidad efectiva por dia + indicador del componente que limita
     estadoF3(dia) {
       const V = this.cfg.VENTANA, efe = new Array(V).fill(0), ind = new Array(V).fill(0);
       const capTot = this.cap.reduce((a, b) => a + b, 0);
-      for (let k = 0; k < V; k++) {
-        const t = dia + k;
-        if (t >= this.T) { efe[k] = this.L * capTot; ind[k] = 0; continue; }
+      for (let j = 0; j < V; j++) {
+        const t = dia + j;
+        if (t >= this.T) { efe[j] = this.L * capTot; ind[j] = 0; continue; }
         let enMant = 0;
         for (let l = 0; l < this.L; l++) enMant += this.disp[this.d(l, t)] ? 0 : 1;
-        for (let s = 0; s < this.S; s++) {
+        for (let s = 0; s < this.S; s++) for (let k = 0; k < this.K; k++) {
           let libAb = 0, cerrados = 0;
           for (let l = 0; l < this.L; l++) {
+            if (this.salaDe[l] !== k) continue;
             const q = this.i(l, t, s);
             if (this.abierto[q]) libAb += this.libre[q]; else if (this.disp[this.d(l, t)]) cerrados++;
           }
-          const libres = Math.max(this.equiposLibres(t, s), 0);
-          efe[k] += libAb + Math.min(cerrados, libres) * this.cap[s];
-          ind[k] = Math.max(ind[k], libres < cerrados ? 2 : (enMant > 0 ? 1 : 0));
+          const libres = Math.max(this.equiposLibres(t, s, k), 0);
+          efe[j] += libAb + Math.min(cerrados, libres) * this.cap[s];
+          ind[j] = Math.max(ind[j], libres < cerrados ? 2 : (enMant > 0 ? 1 : 0));
         }
       }
       return efe.concat(ind);
@@ -154,12 +178,36 @@
   class Agenda {
     constructor(datos, opts) {
       this.datos = datos; this.cfg = datos.config; this.opts = opts;
-      this.L = opts.sillones; this.T = this.cfg.T_ONLINE;
-      this.modelo = datos.modelos[String(this.L)];
-      this.srv = new Servidor(this.cfg, this.L, this.T, { ratio: opts.ratio, m: opts.m });
+      this.L = opts.salas && opts.salas.length ? opts.salas.reduce((a, x) => a + x.n, 0) : opts.sillones; this.T = this.cfg.T_ONLINE;
+      // Regresor: el entrenado para este numero de sillones o, si no existe, el del mayor numero disponible con el
+      // estado escalado a esa capacidad (aproximacion declarada en la ayuda)
+      const tam = Object.keys(datos.modelos).map(Number).sort((a, b) => a - b);
+      this.Lmodelo = tam.includes(this.L) ? this.L : tam.filter(n => n <= this.L).pop() || tam[0];
+      this.modelo = datos.modelos[String(this.Lmodelo)];
+      this.srv = new Servidor(this.cfg, this.L, this.T, { ratio: opts.ratio, m: opts.m, salas: opts.salas });
       this.pacientes = []; this.sesiones = []; this.orden = new Map(); this.diaActual = 0; this.contador = 0;
     }
     get cat() { return this.cfg.CATEGORIAS; }
+    // Espera predicha por el regresor; con mas sillones que los de entrenamiento, la capacidad libre se escala
+    predecirEspera(x) {
+      if (this.Lmodelo === this.L) return predecir(this.modelo, x);
+      const f = this.Lmodelo / this.L, V = this.cfg.VENTANA;
+      return predecir(this.modelo, x.map((v, j) => j < V ? v * f : v));
+    }
+    // Pacientes nuevos por dia en la simulacion: la del modelo (carga ~95%) escalada a los sillones que el personal
+    // alcanza a cubrir en promedio, dadas sus ausencias (q medio del regimen alternante). Se puede fijar con opts.lam.
+    coberturaEsperada() {
+      if (!this.opts.salas) return 1;
+      const reg = this.cfg.REGIMENES, q = (reg.sillon_limitante.q_ausencia + reg.enfermeria_limitante.q_ausencia) / 2;
+      const comb = (n, k) => { let c = 1; for (let i = 1; i <= k; i++) c = c * (n - k + i) / i; return c; };
+      let cub = 0;
+      this.opts.salas.forEach((x, k) => {
+        const r = this.srv.ratioSala[k];
+        for (let j = 0; j <= x.enf; j++) cub += comb(x.enf, j) * Math.pow(1 - q, j) * Math.pow(q, x.enf - j) * Math.min(x.n, Math.floor(j * r + 1e-9));
+      });
+      return cub / this.L;
+    }
+    tasaLlegadas() { return this.opts.lam != null ? this.opts.lam : this.modelo.lam * this.L / this.Lmodelo * this.coberturaEsperada(); }
     esUrgente(cat) { return this.cat[this.cfg.CAT_ORDER[cat]].urgente; }
     offs(prot) { return this.cfg.PROTOCOLOS[prot].offsets; }
     // Exposicion del personal: drogas de la Tabla 1 de NIOSH por vena en cada sesion del esquema
@@ -174,7 +222,7 @@
         const t0 = desde + 5 * w, t1 = Math.min(t0 + 5, this.T);
         let adm = 0, h = 0;
         for (const x of this.sesiones) if (!x.anulada && x.dia >= t0 && x.dia < t1) adm += this.nT1(prot.get(x.pid));
-        for (let t = t0; t < t1; t++) for (let s = 0; s < S; s++) h += this.srv.dotacion[t * S + s] * horas[s];
+        for (let t = t0; t < t1; t++) for (let s = 0; s < S; s++) h += this.srv.dot(t, s) * horas[s];
         r.push({ t0, adm, horas: h, icc: h ? adm / h : 0 });
       }
       return r;
@@ -209,18 +257,20 @@
     generarInicial(semilla, regimen) {
       const cfg = this.cfg, rng = crearRng(semilla), L = this.L, S = this.srv.S;
       const largo = cfg.MAX_DIAS_CALENT + this.T + cfg.VENTANA + cfg.MAX_SPAN;
-      const w = new Servidor(cfg, L, largo, { ratio: this.opts.ratio, m: this.opts.m });
-      const nominalBase = Math.ceil(L / this.opts.ratio);
+      const w = new Servidor(cfg, L, largo, { ratio: this.opts.ratio, m: this.opts.m, salas: this.opts.salas });
+      const nominalBase = Math.ceil(L / (this.opts.ratio || 1)), K = w.K;
       for (let t = 0; t < largo; t++) {
         const nombre = regimen === 'alternante' ? (Math.floor(t / 5) % 2 === 0 ? 'sillon_limitante' : 'enfermeria_limitante') : regimen;
         const par = cfg.REGIMENES[nombre];
         const nominal = this.opts.dotacion || (nominalBase + par.holgura_enf);
         const q = this.opts.ausencia != null ? this.opts.ausencia : par.q_ausencia;
         const mant = this.opts.fueraServicio != null ? this.opts.fueraServicio : par.tasa_mant;
-        for (let s = 0; s < S; s++) w.dotacion[t * S + s] = rng.binomial(nominal, 1 - q);
+        // Con salas, cada una parte de su dotacion fija (sin holgura) y cada profesional puede faltar con prob. q
+        for (let s = 0; s < S; s++) for (let k = 0; k < K; k++)
+          w.dotacion[w.di(t, s, k)] = rng.binomial(this.opts.salas ? this.opts.salas[k].enf : nominal, 1 - q);
         for (let l = 0; l < L; l++) w.disp[w.d(l, t)] = rng.random() >= mant ? 1 : 0;
       }
-      const lam = this.modelo.lam, mezcla = cfg.MEZCLA.map(v => v / 100), cats = cfg.CAT_ORDER.map((_, k) => k);
+      const lam = this.tasaLlegadas(), mezcla = cfg.MEZCLA.map(v => v / 100), cats = cfg.CAT_ORDER.map((_, k) => k);
       const previos = [];
       let fin = cfg.MAX_DIAS_CALENT - 1;
       for (let dia = 0; dia < cfg.MAX_DIAS_CALENT; dia++) {
@@ -248,7 +298,7 @@
           this.srv.libre[a] = w.libre[b]; this.srv.abierto[a] = w.abierto[b]; this.srv.carga[a] = w.carga[b];
         }
       }
-      for (let t = 0; t < this.T; t++) for (let s = 0; s < S; s++) this.srv.dotacion[t * S + s] = w.dotacion[(t + t0) * S + s];
+      for (let t = 0; t < this.T; t++) for (let s = 0; s < S; s++) for (let k = 0; k < K; k++) this.srv.dotacion[this.srv.di(t, s, k)] = w.dotacion[w.di(t + t0, s, k)];
       this.srv.ajustarDotacion();
       for (const p of previos) {
         const offs = this.offs(p.prot), futuras = offs.filter(o => p.t + o >= t0);
@@ -279,7 +329,7 @@
       if (urgente) desde = Math.max(a, r);
       else {
         const x = this.srv.estadoF3(a).concat([r - a, offs.length, d - a, dur, offs[offs.length - 1] + 1, kappa]);
-        w = predecir(this.modelo, x); wbarModelo = Math.max(0, Math.floor(w + 0.5)); wbar = Math.min(wbarModelo, vent);
+        w = this.predecirEspera(x); wbarModelo = Math.max(0, Math.floor(w + 0.5)); wbar = Math.min(wbarModelo, vent);
         desde = Math.max(a + wbar, r);
       }
       const base = { cat, prot, dur, kc, kappa, expo: this.expo(prot), a, r, d, urgente, w, wbar, wbarModelo, desde, gamma, limVentana };
@@ -300,7 +350,7 @@
           if (turnos && !turnos.includes(s)) continue;
           const plan = this.planReacomodo(t, l, s, offs, dur, gamma);
           if (!plan) continue;
-          const exc = srv.conAgudeza && kappa ? srv.excesoIncremental(offs.map(o => t + o), kappa)[s] : 0;
+          const exc = srv.conAgudeza && kappa ? srv.excesoIncremental(offs.map(o => t + o), kappa, srv.salaDe[l])[s] : 0;
           const costo = plan.movidas.length * 100 + exc * 1000 + plan.aperturas;
           if (!mejor || costo < mejor.costo) mejor = { t, l, s, costo, ...plan };
         }
@@ -317,7 +367,7 @@
         // Estado local del (dia, turno): bloques libres y apertura de cada sillon
         const libre = [], abierto = [];
         for (let q = 0; q < srv.L; q++) { libre.push(srv.libre[srv.i(q, u, s)]); abierto.push(srv.abierto[srv.i(q, u, s)]); }
-        let cupoApertura = srv.equiposLibres(u, s);
+        const sala = srv.salaDe[l]; let cupoApertura = srv.equiposLibres(u, s, sala);
         if (!abierto[l]) { if (cupoApertura - 1 < 0) return null; cupoApertura--; abierto[l] = 1; aperturas++; }
         let deficit = dur + reserva - libre[l];
         if (deficit <= 1e-9) continue;
@@ -327,11 +377,11 @@
           const pac = this.pacientePorId(ses.pid), res = this.esUrgente(pac.cat) ? 0 : this.opts.gamma * srv.cap[s];
           let elegido = -1, holgura = Infinity;
           for (let q = 0; q < srv.L; q++) {
-            if (q === l || !srv.disp[srv.d(q, u)]) continue;
+            if (q === l || srv.salaDe[q] !== sala || !srv.disp[srv.d(q, u)]) continue;
             if (abierto[q] && libre[q] - res >= ses.dur && libre[q] - ses.dur < holgura) { elegido = q; holgura = libre[q] - ses.dur; }
           }
           if (elegido < 0 && cupoApertura > 0)
-            for (let q = 0; q < srv.L; q++) if (q !== l && srv.disp[srv.d(q, u)] && !abierto[q] && srv.cap[s] - res >= ses.dur) { elegido = q; break; }
+            for (let q = 0; q < srv.L; q++) if (q !== l && srv.salaDe[q] === sala && srv.disp[srv.d(q, u)] && !abierto[q] && srv.cap[s] - res >= ses.dur) { elegido = q; break; }
           return elegido;
         };
         const mover = (ses, q) => {
@@ -423,10 +473,10 @@
         const usado = lista.reduce((a, id) => a + this.sesiones[id].dur, 0);
         if (usado + ses.dur > srv.cap[s] + 1e-9) continue;
         if (!mismo && !lista.length) {                      // hay que abrir el sillon-turno: cobertura de enfermeria
-          const libera = s === ses.s && lista0.length === 1 ? 1 : 0;
-          if (srv.equiposLibres(u, s) + libera < 1) continue;
+          const libera = s === ses.s && srv.salaDe[l] === srv.salaDe[ses.l] && lista0.length === 1 ? 1 : 0;
+          if (srv.equiposLibres(u, s, srv.salaDe[l]) + libera < 1) continue;
         }
-        const sobre = s !== ses.s && srv.cargaTurno(u, s) + ses.kappa > srv.capCarga(u, s);
+        const kd = srv.salaDe[l], sobre = (s !== ses.s || kd !== srv.salaDe[ses.l]) && srv.cargaTurno(u, s, kd) + ses.kappa > srv.capCarga(u, s, kd);
         let b = this.cfg.TURNOS[s][0];
         for (let pos = 0; pos <= lista.length; pos++) {
           const actual = mismo && pos === pos0;
@@ -518,7 +568,7 @@
         else {
           const x = copia.srv.estadoF3(a).concat([r - a, rel.length, p.d - a, dur, rel[rel.length - 1] + 1, kappa]);
           const vent = this.cfg.VENTANA_CONTROL == null ? Infinity : this.cfg.VENTANA_CONTROL;
-          w = predecir(this.modelo, x); wbar = Math.min(Math.max(0, Math.floor(w + 0.5)), vent); desde = Math.max(a + wbar, r);
+          w = this.predecirEspera(x); wbar = Math.min(Math.max(0, Math.floor(w + 0.5)), vent); desde = Math.max(a + wbar, r);
         }
         desde = Math.max(desde, noAntes);
         greedy = copia.srv.primerDiaElegible(Math.max(this.inicioGreedy(cat, a, r), noAntes), rel, dur, gamma, 0, kappa, turnos);
