@@ -1,7 +1,7 @@
 /* Interfaz del agendador: ingreso manual de pacientes y gestion de reservas sobre el motor (motor.js) y el modelo (modelo.json). */
 (function () {
   'use strict';
-  const CLAVE = 'agendador-quimio-v3';
+  const CLAVE = 'agendador-quimio-v4';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -605,7 +605,7 @@
   }
 
   // ── Inicio ──
-  fetch('modelo.json?v=202611281000').then(r => r.json()).then(j => {
+  fetch('modelo.json?v=202611281200').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
     $('cfgM').value = cfg.M_AGUDEZA;
