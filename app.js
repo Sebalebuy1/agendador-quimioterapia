@@ -459,6 +459,11 @@
     $('vistaPrevia').innerHTML = pv ? `${pv.texto}: borde punteado = sesión propuesta, contorno ámbar = otra sesión que cambia de sillón u hora. Aún no se ha aplicado.` : '';
     let h = '<div class="eje"><div></div><div class="pista">';
     for (let x = cfg.HORA_INI; x <= cfg.HORA_FIN; x++) h += `<span class="h" style="left:${(x - cfg.HORA_INI) / (cfg.HORA_FIN - cfg.HORA_INI) * 100}%">${String(x).padStart(2, '0')}:00</span>`;
+    // Rotulo de los turnos del personal (informativo: el paciente no elige turno)
+    h += '</div></div><div class="turnos-cab"><div></div><div class="pista">';
+    cfg.TURNOS.forEach(([i, f], s) => {
+      h += `<div class="turno-cab" style="left:${pct(i)};width:${pct(f - i)}"><b>Turno ${cfg.NOMBRES_TURNO[s]}</b></div>`;
+    });
     h += '</div></div>';
     for (let l = 0; l < srv.L; l++) {
       let usado = 0; for (let s = 0; s < srv.S; s++) usado += srv.cap[s] - srv.libre[srv.i(l, d, s)];
