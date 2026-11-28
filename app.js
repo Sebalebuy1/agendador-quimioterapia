@@ -208,6 +208,7 @@
       if (gestion.tab === 'hora') previsualizarHora();
     }
     resaltado = ses.pid; diaVista = ses.dia;
+    $('cajaUnidad').open = false; $('cajaIngreso').open = false;      // la gestion ocupa el lugar de los desplegables
     render();
     if (sugerir !== false) $('cajaGestion').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -408,7 +409,7 @@
               `Sillón ${primera.l + 1}${pr.dentroTol ? '' : ' (fuera de la tolerancia: avisar al oncólogo)'}. ` +
               `<b>Aviso a farmacia:</b> no preparar las drogas del ${corta(pr.original)}. El cupo liberado queda disponible para otros pacientes.` +
               (res.cambios.length ? ` Se ajustaron ${plural(res.cambios.length, 'sesión', 'sesiones')} de otros pacientes.` : '') + '</div>';
-      render(); $('cajaIngreso').scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+      render(); ($('cajaIngreso').open = true, $('cajaIngreso')).scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
     }
     if (t.closest('#gOmitir')) {
       const ses = agenda.sesiones[gestion.sid];
@@ -425,7 +426,7 @@
       guardar(); cerrarGestion(); resaltado = p.pid; diaVista = primera.dia;
       aviso = `<div class="resumen ok-msg"><b>${esc(p.pid)} reagendado.</b> Desde el ${larga(primera.dia)} a las ${hora(primera.bloque)}, Sillón ${primera.l + 1}.` +
               (movidas ? ` Se ajustaron ${plural(movidas, 'sesión', 'sesiones')} de otros pacientes.` : '') + '</div>';
-      render(); $('cajaIngreso').scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+      render(); ($('cajaIngreso').open = true, $('cajaIngreso')).scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
     }
     const card = t.closest('.opcion[data-rop]');
     if (card && card.dataset.rop !== gestion.reag.opcionSel) { previsualizarReagenda(card.dataset.rop); render(); return; }
@@ -570,7 +571,22 @@
     cerrarMenuMovil(); window.scrollTo(0, 0);
   }
   function cerrarMenuMovil() { $('app').classList.remove('movil-abierto'); $('velo').hidden = true; }
+  // Desplegables de la vista calendario: uno a la vez; al abrir uno se cierra la gestion de una sesion
+  function conectarDesplegables() {
+    for (const id of ['cajaUnidad', 'cajaIngreso']) $(id).addEventListener('toggle', () => {
+      if (!$(id).open) return;
+      const otro = id === 'cajaUnidad' ? 'cajaIngreso' : 'cajaUnidad';
+      $(otro).open = false;
+      if (gestion) { cerrarGestion(); render(); }
+    });
+    // Clic fuera de los paneles (y fuera del calendario, que muestra la vista previa) los cierra en pantallas anchas
+    document.addEventListener('click', e => {
+      if (window.matchMedia('(max-width: 980px)').matches || !document.contains(e.target) || e.target.closest('.paneles, .principal, .nav, .top')) return;
+      $('cajaUnidad').open = false; $('cajaIngreso').open = false;
+    });
+  }
   function conectarNavegacion() {
+    conectarDesplegables();
     document.querySelector('.nav-lista').onclick = e => { const a = e.target.closest('a[data-vista]'); if (a) { e.preventDefault(); irA(a.dataset.vista); } };
     window.addEventListener('hashchange', () => irA(location.hash.slice(1), true));
     $('btnPlegar').onclick = () => {
@@ -637,7 +653,7 @@
   }
 
   // ── Inicio ──
-  fetch('modelo.json?v=202611281500').then(r => r.json()).then(j => {
+  fetch('modelo.json?v=202611281800').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
     $('cfgM').value = cfg.M_AGUDEZA;

@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202611281500">
+<link rel="stylesheet" href="estilos.css?v=202611281800">
 </head>
 <body>
 <div class="app" id="app">
@@ -42,16 +42,15 @@
 
     <main>
       <section class="vista" id="vista-calendario" data-titulo="Calendario">
-        <div class="pag-cab">
+        <div class="cal-cab">
+          <div class="pag-cab">
           <h1>Calendario</h1>
           <p class="bajada">Ingresa pacientes y gestiona la agenda diaria de los sillones. Haz clic en una sesión futura para cambiar su hora, editar sus datos, postergarla por toxicidad o reagendarla.</p>
         </div>
-        <div class="grid">
-          <aside class="lateral">
-    <section class="caja gestion" id="cajaGestion" hidden></section>
+          <div class="paneles">
     <details class="caja" id="cajaUnidad">
       <summary>Configuración de la unidad</summary>
-      <div class="campos">
+      <div class="campos desp">
         <label>Sillones de quimioterapia
           <select id="cfgSillones"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></label>
         <label>Régimen de restricción
@@ -78,8 +77,9 @@
       </div>
     </details>
 
-    <section class="caja" id="cajaIngreso">
-      <h2>Ingresar paciente</h2>
+    <details class="caja" id="cajaIngreso">
+      <summary>Ingresar paciente</summary>
+      <div class="desp">
       <form id="formIngreso" autocomplete="off">
         <label>Nombre o identificador <input id="inNombre" type="text" maxlength="40" placeholder="Opcional"></label>
         <div class="etq">Tipo de paciente (objetivo del tratamiento)</div>
@@ -101,9 +101,12 @@
         <button type="submit" class="pri ancho">Calcular propuesta de agenda</button>
       </form>
       <div id="propuesta"></div>
-    </section>
-          </aside>
-          <section class="principal">
+      </div>
+    </details>
+    <section class="caja gestion" id="cajaGestion" hidden></section>
+          </div>
+        </div>
+        <div class="principal">
     <section class="caja">
       <div class="cab-cal">
         <button id="btnAnt" class="sec" aria-label="Día anterior">‹</button>
@@ -117,7 +120,6 @@
       <p class="nota aviso-turnos">El personal de enfermería trabaja de todas maneras en turnos AM (08:00–12:00) y PM (12:00–16:00). El motor los usa para asignar cada sesión dentro de un turno, según el personal presente y su carga; por eso una sesión no cruza las 12:00. El paciente no elige turno.</p>
     </section>
 
-          </section>
         </div>
       </section>
 
@@ -174,7 +176,7 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611281500"></script>
-<script src="app.js?v=202611281500"></script>
+<script src="motor.js?v=202611281800"></script>
+<script src="app.js?v=202611281800"></script>
 </body>
 </html>
