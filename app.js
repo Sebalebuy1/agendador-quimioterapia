@@ -559,8 +559,34 @@
     a.download = 'agenda_quimioterapia.csv'; a.click(); URL.revokeObjectURL(a.href);
   }
 
+  // ── Navegacion: barra lateral y vistas (calendario, estadisticas, como funciona) ──
+  const VISTAS = ['calendario', 'estadisticas', 'como-funciona'];
+  function irA(vista, sinHash) {
+    if (!VISTAS.includes(vista)) vista = 'calendario';
+    for (const v of VISTAS) $('vista-' + v).hidden = v !== vista;
+    document.querySelectorAll('.nav-lista a').forEach(a => a.classList.toggle('on', a.dataset.vista === vista));
+    $('migaVista').textContent = $('vista-' + vista).dataset.titulo;
+    if (!sinHash && location.hash !== '#' + vista) history.replaceState(null, '', '#' + vista);
+    cerrarMenuMovil(); window.scrollTo(0, 0);
+  }
+  function cerrarMenuMovil() { $('app').classList.remove('movil-abierto'); $('velo').hidden = true; }
+  function conectarNavegacion() {
+    document.querySelector('.nav-lista').onclick = e => { const a = e.target.closest('a[data-vista]'); if (a) { e.preventDefault(); irA(a.dataset.vista); } };
+    window.addEventListener('hashchange', () => irA(location.hash.slice(1), true));
+    $('btnPlegar').onclick = () => {
+      if (window.matchMedia('(max-width: 900px)').matches) { cerrarMenuMovil(); return; }
+      const pl = $('app').classList.toggle('plegado');
+      try { localStorage.setItem(CLAVE + '-plegado', pl ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+    };
+    $('btnMenu').onclick = () => { $('app').classList.add('movil-abierto'); $('velo').hidden = false; };
+    $('velo').onclick = cerrarMenuMovil;
+    try { if (localStorage.getItem(CLAVE + '-plegado') === '1') $('app').classList.add('plegado'); } catch (e) { /* sin almacenamiento */ }
+    irA(location.hash.slice(1) || 'calendario', true);
+  }
+
   // ── Eventos ──
   function conectar() {
+    conectarNavegacion();
     $('formIngreso').onsubmit = calcular;
     $('propuesta').onclick = e => {
       const conf = e.target.closest('[data-confirmar]');
@@ -577,10 +603,11 @@
     $('btnAnt').onclick = () => { diaVista = Math.max(0, diaVista - 1); render(); };
     $('btnSig').onclick = () => { diaVista = Math.min(agenda.T - 1, diaVista + 1); render(); };
     $('btnHoy').onclick = () => { diaVista = agenda.diaActual; render(); };
-    $('franja').onclick = e => { const b = e.target.closest('button'); if (b) { diaVista = +b.dataset.dia; render(); } };
+    $('franja').onclick = e => { const b = e.target.closest('button'); if (b) { diaVista = +b.dataset.dia; irA('calendario'); render(); } };
     $('soloManuales').onchange = renderTabla;
     $('tabla').onclick = e => {
       const tr = e.target.closest('tr[data-pid]'); if (!tr) return;
+      irA('calendario');
       const p = agenda.pacientePorId(tr.dataset.pid), prox = p.sesiones.find(id => agenda.sesiones[id].dia >= agenda.diaActual);
       if (prox != null) abrirGestion(prox);
       else { resaltado = p.pid; if (p.sesiones.length) diaVista = agenda.sesiones[p.sesiones[0]].dia; render(); }
@@ -610,7 +637,7 @@
   }
 
   // ── Inicio ──
-  fetch('modelo.json?v=202611281200').then(r => r.json()).then(j => {
+  fetch('modelo.json?v=202611281500').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
     $('cfgM').value = cfg.M_AGUDEZA;

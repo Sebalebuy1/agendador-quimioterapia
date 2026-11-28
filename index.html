@@ -6,23 +6,48 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agendador de Quimioterapia</title>
 <meta name="description" content="Prototipo funcional: agendamiento de sillones de quimioterapia con el modelo de la tesis (Pham et al. 2023 + Karakaya, Gul y Çelik 2023), con tipos de paciente, agudeza con exposición a citostáticos y reasignación por toxicidad.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%232F6E9E%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3Cpath d=%22M11 2v6M21 2v6%22 stroke=%22%231D3557%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="estilos.css?v=202611281300">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilos.css?v=202611281500">
 </head>
 <body>
-<header class="barra">
-  <div>
-    <div class="ceja">Prototipo funcional · Tesis de Magíster UAI · Sebastián Lebuy</div>
-    <h1>Agendador de sillones de quimioterapia</h1>
-  </div>
-  <div class="hoy">
-    <div class="hoy-txt"><span>Hoy en la agenda</span><b id="hoyFecha">—</b></div>
-    <button id="btnAvanzar" class="sec" title="Los pacientes nuevos se admiten en el día actual">Avanzar al día hábil siguiente →</button>
-  </div>
-</header>
+<div class="app" id="app">
+  <aside class="nav" id="nav" aria-label="Menú principal">
+    <div class="nav-cab">
+      <div class="marca"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="marca-txt"><b>Agendador</b><small>Sillones de quimioterapia</small></span></div>
+      <button type="button" class="nav-plegar" id="btnPlegar" aria-label="Plegar menú" title="Plegar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
+    </div>
+    <nav class="nav-lista">
+      <a href="#calendario" data-vista="calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendario</span></a>
+      <a href="#estadisticas" data-vista="estadisticas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Estadísticas</span></a>
+      <a href="#como-funciona" data-vista="como-funciona"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></svg><span>Cómo funciona</span></a>
+    </nav>
+    <div class="nav-pie">
+      <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Página explicativa</span></a>
+      <p>Prototipo funcional · Tesis de Magíster UAI · Sebastián Lebuy</p>
+    </div>
+  </aside>
+  <div class="velo" id="velo" hidden></div>
 
-<main class="grid">
-  <aside class="lateral">
+  <div class="contenido">
+    <header class="top">
+      <button type="button" class="menu-movil" id="btnMenu" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
+      <div class="miga">Agendador <span>›</span> <b id="migaVista">Calendario</b></div>
+      <div class="hoy">
+        <div class="hoy-txt"><span>Hoy en la agenda</span><b id="hoyFecha">—</b></div>
+        <button id="btnAvanzar" class="sec" title="Los pacientes nuevos se admiten en el día actual">Avanzar al día hábil siguiente →</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="vista" id="vista-calendario" data-titulo="Calendario">
+        <div class="pag-cab">
+          <h1>Calendario</h1>
+          <p class="bajada">Ingresa pacientes y gestiona la agenda diaria de los sillones. Haz clic en una sesión futura para cambiar su hora, editar sus datos, postergarla por toxicidad o reagendarla.</p>
+        </div>
+        <div class="grid">
+          <aside class="lateral">
     <section class="caja gestion" id="cajaGestion" hidden></section>
     <details class="caja" id="cajaUnidad">
       <summary>Configuración de la unidad</summary>
@@ -77,9 +102,8 @@
       </form>
       <div id="propuesta"></div>
     </section>
-  </aside>
-
-  <section class="principal">
+          </aside>
+          <section class="principal">
     <section class="caja">
       <div class="cab-cal">
         <button id="btnAnt" class="sec" aria-label="Día anterior">‹</button>
@@ -93,6 +117,16 @@
       <p class="nota aviso-turnos">El personal de enfermería trabaja de todas maneras en turnos AM (08:00–12:00) y PM (12:00–16:00). El motor los usa para asignar cada sesión dentro de un turno, según el personal presente y su carga; por eso una sesión no cruza las 12:00. El paciente no elige turno.</p>
     </section>
 
+          </section>
+        </div>
+      </section>
+
+      <section class="vista" id="vista-estadisticas" data-titulo="Estadísticas" hidden>
+        <div class="pag-cab">
+          <h1>Estadísticas</h1>
+          <p class="bajada">Ocupación de los sillones, exposición del personal a citostáticos y lista de pacientes, con la agenda descargable en CSV.</p>
+        </div>
+        <div class="pila">
     <section class="caja">
       <h3>Ocupación de los próximos 60 días hábiles <small>(clic para ver el día)</small></h3>
       <div class="franja" id="franja"></div>
@@ -113,8 +147,15 @@
       <div class="tabla-envoltura"><table id="tabla"></table></div>
     </section>
 
-    <details class="caja">
-      <summary>¿Cómo funciona este prototipo?</summary>
+        </div>
+      </section>
+
+      <section class="vista" id="vista-como-funciona" data-titulo="Cómo funciona" hidden>
+        <div class="pag-cab">
+          <h1>¿Cómo funciona este prototipo?</h1>
+          <p class="bajada">El modelo de la tesis, las reglas que aplica y los supuestos de esta versión.</p>
+        </div>
+        <article class="documento">
       <div class="explica">
         <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023). Un paciente se atiende en un sillón y turno solo si el sillón está en servicio, el personal de enfermería presente alcanza a cubrirlo (cada profesional cubre <span class="v-ratio">2</span> sillones) y se registra la carga del turno (suma de agudezas, máximo <span class="v-m">11</span> puntos por profesional). El personal de enfermería trabaja en turnos AM (08:00–12:00) y PM (12:00–16:00): el motor asigna cada sesión dentro de un turno y considera la dotación y la carga de cada uno, pero el paciente no elige turno y el calendario se muestra continuo.</p>
         <p><b>Tres tipos de paciente.</b> <i>Cuidados paliativos</i> (prioritario, plazo GES de 5 días): no espera y va al primer cupo disponible. <i>Tratamiento primario</i> (30 días; incluye la quimioterapia antes de operar) y <i>tratamiento adyuvante</i> (20 días; después de la cirugía) son programados: un regresor XGBoost, entrenado con soluciones óptimas que conocen el futuro, predice cuántos días conviene esperar según el estado de la agenda, para dejar espacio a los paliativos que aún no llegan. Esa espera se acota a la <b>ventana de 7 días corridos tras el control</b> con el oncólogo, y se respeta la reserva γ para pacientes paliativos. Todas las sesiones del esquema quedan reservadas en el mismo sillón, en las fechas que fija el protocolo.</p>
@@ -124,14 +165,16 @@
         <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario: <i>Cambiar hora</i>, <i>Editar datos</i> (duración, agudeza por cuidado y nombre), <i>Toxicidad o control</i>, <i>Reagendar</i> (el regresor recalcula la espera si el paciente aún no empieza) y <i>Cancelar</i>. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
         <p><b>Supuestos.</b> Todos los pacientes son simulados y los datos se guardan solo en este navegador. La mezcla de tipos (20 % paliativos, 40 % primario, 40 % adyuvante) y los esquemas habituales de cada tipo son supuestos ilustrativos. El regresor se entrenó con la configuración anterior de categorías; se reutiliza porque sus variables son numéricas (estado de la agenda, preparación, sesiones, plazo, duración y agudeza). Aún no se modelan las salas ni los TENS, ni la tolerancia de ±1 día por sesión. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
       </div>
-    </details>
-  </section>
-</main>
+        </article>
+      </section>
+    </main>
+  </div>
+</div>
 
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611281300"></script>
-<script src="app.js?v=202611281300"></script>
+<script src="motor.js?v=202611281500"></script>
+<script src="app.js?v=202611281500"></script>
 </body>
 </html>
