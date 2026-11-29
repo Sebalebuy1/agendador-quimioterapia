@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202611290200">
+<link rel="stylesheet" href="estilos.css?v=202611290300">
 </head>
 <body>
 <div class="app" id="app">
@@ -20,6 +20,7 @@
     </div>
     <nav class="nav-lista">
       <a href="#calendario" data-vista="calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendario</span></a>
+      <a href="#layout" data-vista="layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 12h7M10.5 3.5v5M14 20.5v-5h6.5"/></svg><span>Layout</span></a>
       <a href="#estadisticas" data-vista="estadisticas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Estadísticas</span></a>
       <a href="#como-funciona" data-vista="como-funciona"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></svg><span>Cómo funciona</span></a>
     </nav>
@@ -138,6 +139,36 @@
         </div>
       </section>
 
+      <section class="vista" id="vista-layout" data-titulo="Layout" hidden>
+        <div class="pag-cab">
+          <h1>Layout de las salas</h1>
+          <p class="bajada">Plano de cada sala con sus sillones, conectado al calendario. Haz clic en un sillón para ver su ocupación del día, el esquema de cada paciente y el estado de las drogas que prepara farmacia.</p>
+        </div>
+        <div class="lay-barra">
+          <div class="salas-sel" id="laySala" role="tablist" aria-label="Sala">
+            <button type="button" data-sala="0" role="tab"><b>Sala 1</b><span>7 sillones</span></button>
+            <button type="button" data-sala="1" role="tab"><b>Sala 2</b><span>12 sillones</span></button>
+          </div>
+          <div class="lay-dia">
+            <button id="layAnt" class="sec" aria-label="Día anterior">‹</button>
+            <div class="fecha-cal"><b id="layFecha"></b><span id="laySub"></span></div>
+            <button id="laySig" class="sec" aria-label="Día siguiente">›</button>
+            <button id="layHoy" class="sec">Ir a hoy</button>
+          </div>
+        </div>
+        <div class="lay-grid">
+          <section class="caja lay-plano-caja">
+            <div class="lay-plano">
+              <button type="button" class="lay-flecha" id="layIzq" aria-label="Ver sala 1"><span>‹</span><small>Sala 1</small></button>
+              <div class="plano" id="layPlano"></div>
+              <button type="button" class="lay-flecha" id="layDer" aria-label="Ver sala 2"><span>›</span><small>Sala 2</small></button>
+            </div>
+            <div class="leyenda" id="layLeyenda"></div>
+          </section>
+          <aside class="caja lay-detalle" id="layDetalle" aria-live="polite"></aside>
+        </div>
+      </section>
+
       <section class="vista" id="vista-estadisticas" data-titulo="Estadísticas" hidden>
         <div class="pag-cab">
           <h1>Estadísticas</h1>
@@ -178,6 +209,7 @@
         <p><b>Tres tipos de paciente.</b> <i>Cuidados paliativos</i> (prioritario, plazo GES de 5 días): no espera y va al primer cupo disponible. <i>Tratamiento primario</i> (30 días; incluye la quimioterapia antes de operar) y <i>tratamiento adyuvante</i> (20 días; después de la cirugía) son programados: un regresor XGBoost, entrenado con soluciones óptimas que conocen el futuro, predice cuántos días conviene esperar según el estado de la agenda, para dejar espacio a los paliativos que aún no llegan. Esa espera se acota a la <b>ventana de 7 días corridos tras el control</b> con el oncólogo, y se respeta la reserva γ para pacientes paliativos. Todas las sesiones del esquema quedan reservadas en el mismo sillón, en las fechas que fija el protocolo.</p>
         <p><b>Agudeza y exposición del personal.</b> La agudeza (1, 2 o 3) es el mayor nivel entre el cuidado de enfermería que requiere el paciente y la exposición del personal a drogas peligrosas: un esquema sin drogas de la Tabla 1 de NIOSH (2024) por vena es nivel 1; con una, nivel 2; con dos o más, nivel 3. La suma de agudezas de cada turno es la carga de enfermería. Como la exposición sube la agudeza media (de 1,4 a 2,6), la capacidad m se reescaló de 6 a 11 puntos por turno para conservar la calibración. El ICC semanal del protocolo MINSAL (2016) se muestra como indicador, no como restricción.</p>
         <p><b>Componente más estricto.</b> Cada componente del servidor tiene una parte que nunca se relaja (sillón en servicio y con tiempo libre; al menos un profesional en la sala) y una parte que sí se puede relajar: la reserva γ del sillón para paliativos, la cobertura del personal (hasta 1 sillón extra por profesional presente) y la carga máxima de agudeza. En la asignación manual eliges cuál de los tres es estricto; los otros dos se pueden relajar pagando una penalización en días de espera equivalentes: 1 por día de espera, 100 por día de atraso GES, 0,2 por cada 5 min de reserva usada, 3 por sillón abierto sobre la cobertura y 0,5 por punto de sobrecarga. La opción A minimiza esa suma; la opción B (reacomodo) nunca relaja nada. La agenda inicial simulada usa siempre el régimen alternante (semanas con sillones fuera de servicio y semanas con más ausencias) y las reglas sin relajar.</p>
+        <p><b>Layout.</b> Muestra el plano de cada sala (7 y 12 sillones, con su estación de enfermería) para el día que está a la vista en el calendario. Al hacer clic en un sillón se ve su ocupación por turno, los pacientes del día con su esquema y el estado de cada droga intravenosa: <i>por preparar</i>, <i>lista</i>, <i>caducada</i> o <i>administrada</i>, con la hora de preparación y de caducidad. La estabilidad de cada mezcla viene del cuadro de preparación y estabilidad de BC Cancer (revisión del 1 de noviembre de 2026). Supuesto de la tesis: farmacia prepara el día hábil anterior a las 15:00 si la estabilidad alcanza hasta el fin de la sesión (refrigerada si el cuadro lo permite); si no, la prepara el mismo día, 1 hora antes de la sesión.</p>
         <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón de la misma sala y el mismo día, se ofrece como segunda opción. A esos pacientes no les cambia la fecha ni el esquema: solo el sillón y la hora.</p>
         <p><b>Toxicidad o control cancelado.</b> En una sesión futura, la pestaña <i>Toxicidad o control</i> posterga el resto del ciclo en bloque (de 1 a 5 días hábiles, unos 7 corridos), y el motor elige solo el mejor cupo: el inicio más temprano y, ante empate, el que no mueve a otros pacientes. Libera el sillón para otros pacientes, genera el aviso a farmacia y advierte si la postergación queda fuera de la tolerancia. También se puede omitir solo esa sesión.</p>
         <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario: <i>Cambiar hora</i>, <i>Editar datos</i> (duración, agudeza por cuidado y nombre), <i>Toxicidad o control</i>, <i>Reagendar</i> (el regresor recalcula la espera si el paciente aún no empieza) y <i>Cancelar</i>. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
@@ -192,7 +224,8 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611290200"></script>
-<script src="app.js?v=202611290200"></script>
+<script src="motor.js?v=202611290300"></script>
+<script src="drogas.js?v=202611290300"></script>
+<script src="app.js?v=202611290300"></script>
 </body>
 </html>

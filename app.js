@@ -575,6 +575,131 @@
     $('tabla').innerHTML = h;
   }
 
+  // ── Vista Layout: plano de la sala, detalle del sillon y estado de las drogas ──
+  let sillonLay = null;
+  const DG = () => window.DROGAS;
+  const dosDig = n => String(n).padStart(2, '0');
+  const fechaHora = d => `${DIAS[d.getDay()].slice(0, 3)} ${d.getDate()}/${d.getMonth() + 1} ${dosDig(d.getHours())}:${dosDig(d.getMinutes())}`;
+  const conMin = (d, m) => new Date(d.getTime() + m * 60000);
+  function inicioSesion(x) { const d = new Date(fecha(x.dia)); d.setHours(0, cfg.HORA_INI * 60 + x.bloque * cfg.BLOQUE_MIN, 0, 0); return d; }
+  function habilAnterior(d) { const r = new Date(d); r.setHours(0, 0, 0, 0); do r.setDate(r.getDate() - 1); while (r.getDay() === 0 || r.getDay() === 6); return r; }
+  // "Ahora" de la agenda: el dia actual de la agenda con la hora real del reloj
+  function ahoraAgenda() { const d = new Date(fecha(agenda.diaActual)), r = new Date(); d.setHours(r.getHours(), r.getMinutes(), 0, 0); return d; }
+  const horasTxt = h => h == null ? '—' : h % 24 === 0 && h >= 48 ? `${h / 24} d` : `${h} h`;
+  // Preparacion (supuesto): el dia habil anterior a las 15:00 si la estabilidad alcanza hasta el fin de la sesion;
+  // si no, el mismo dia 1 h antes de la sesion. Caducidad = preparacion + estabilidad de la mezcla.
+  function planDroga(clave, x) {
+    const D = DG().DROGAS[clave], ini = inicioSesion(x), fin = conMin(ini, x.dur * cfg.BLOQUE_MIN);
+    const ant = habilAnterior(ini); ant.setHours(15, 0, 0, 0);
+    const sAnt = D.f != null ? D.f : D.rt;
+    if (sAnt != null && conMin(ant, sAnt * 60) >= fin)
+      return { prep: ant, cad: conMin(ant, sAnt * 60), alm: D.f != null ? 'refrigerada' : 'a temperatura ambiente', anticipada: true, fin };
+    const tope = new Date(ini); tope.setHours(7, 0, 0, 0);
+    const prep = new Date(Math.max(conMin(ini, -60).getTime(), tope.getTime())), s = D.rt != null ? D.rt : D.f;
+    const cad = conMin(prep, s * 60);
+    return { prep, cad, alm: D.rt != null ? 'a temperatura ambiente' : 'refrigerada', anticipada: false, fin, insuf: cad < fin };
+  }
+  function estadoDroga(pl) {
+    const ahora = ahoraAgenda();
+    if (pl.fin <= ahora) return ['adm', 'Administrada'];
+    if (ahora < pl.prep) return ['pend', 'Por preparar'];
+    if (ahora < pl.cad) return ['ok', 'Lista'];
+    return ['cad', 'Caducada'];
+  }
+  function drogasSesion(ag, p, id) {
+    const e = DG().ESQUEMAS[cfg.PROTOCOLOS[p.prot].nombre] || { iv: [] }, j = numSesion(ag, p, id) - 1;
+    return { iv: e.iv.map(d => typeof d === 'string' ? d : (j % d.cada === 0 ? d.droga : null)).filter(Boolean), oral: e.oral };
+  }
+  function sesionesDia(l, d) {
+    const srv = agenda.srv, r = [];
+    for (let s = 0; s < srv.S; s++) for (const id of agenda.orden.get(srv.i(l, d, s)) || []) r.push(agenda.sesiones[id]);
+    return r.sort((a, b) => a.bloque - b.bloque);
+  }
+  const sillonesSala = k => { const r = []; for (let l = 0; l < agenda.L; l++) if (agenda.srv.salaDe[l] === k) r.push(l); return r; };
+  const ICONO_SILLON = '<svg viewBox="0 0 48 40" aria-hidden="true"><path class="resp" d="M9 4h14a4 4 0 0 1 4 4v14H9a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/>' +
+    '<path class="asie" d="M7 22h30a5 5 0 0 1 5 5v1a3 3 0 0 1-3 3H10a5 5 0 0 1-5-5v-2a2 2 0 0 1 2-2z"/><path class="pata" d="M12 31v5M36 31v5M41 24l3-6"/></svg>';
+  function renderLayout() {
+    if ($('vista-layout').hidden) return;
+    const srv = agenda.srv, d = diaVista, k = salaVista, lista = sillonesSala(k), ahora = ahoraAgenda();
+    if (sillonLay == null || srv.salaDe[sillonLay] !== k) sillonLay = lista.find(l => sesionesDia(l, d).length) ?? lista[0];
+    $('layFecha').textContent = larga(d);
+    $('laySub').textContent = `Día hábil ${d + 1}` + (d < agenda.diaActual ? ' · pasado' : d === agenda.diaActual ? ' · hoy' : ` · en ${d - agenda.diaActual} día(s) hábil(es)`);
+    document.querySelectorAll('#laySala button').forEach(b => b.classList.toggle('on', +b.dataset.sala === k));
+    $('layIzq').disabled = k === 0; $('layDer').disabled = k === srv.K - 1;
+    const silla = l => {
+      const ses = sesionesDia(l, d), n = numEnSala(l);
+      let usado = 0; for (let s = 0; s < srv.S; s++) usado += srv.cap[s] - srv.libre[srv.i(l, d, s)];
+      const oc = usado / cfg.CAP_DIA, fuera = !srv.disp[srv.d(l, d)];
+      const curso = d === agenda.diaActual && ses.some(x => inicioSesion(x) <= ahora && ahora < conMin(inicioSesion(x), x.dur * cfg.BLOQUE_MIN));
+      const est = fuera ? 'fuera' : !ses.length ? 'libre' : oc >= 0.9 ? 'alta' : oc >= 0.7 ? 'media' : 'baja';
+      return `<button type="button" class="silla ${est} ${l === sillonLay ? 'sel' : ''}" data-l="${l}" title="Sillón ${n} · ${fuera ? 'fuera de servicio' : Math.round(oc * 100) + '% ocupado'}">` +
+        `${curso ? '<i class="en-curso" title="Sesión en curso"></i>' : ''}${ICONO_SILLON}<b>${n}</b>` +
+        `<span class="oc"><i style="width:${fuera ? 0 : Math.round(oc * 100)}%"></i></span>` +
+        `<small>${fuera ? 'fuera de servicio' : ses.length ? `${ses.length} pac. · ${Math.round(oc * 100)}%` : 'libre'}</small></button>`;
+    };
+    const arriba = lista.slice(0, Math.ceil(lista.length / 2)), abajo = lista.slice(Math.ceil(lista.length / 2));
+    const x = agenda.opts.salas[k];
+    const turnos = cfg.TURNOS.map((_, s) => { const p = srv.dot(d, s, k); return `<span class="${p ? '' : 'sin'}">${cfg.NOMBRES_TURNO[s]}: ${p ? plural(p, 'profesional', 'profesionales') : 'sin personal'}</span>`; }).join('');
+    $('layPlano').className = 'plano sala' + (k + 1);
+    $('layPlano').innerHTML = `<div class="muro">Sala ${k + 1} · ${x.n} sillones</div>
+      <div class="fila-sillas">${arriba.map(silla).join('')}</div>
+      <div class="pasillo"><div class="puerta">Puerta</div><div class="estacion"><b>Estación de enfermería</b>${turnos}<span>${plural(x.tens, 'TENS', 'TENS')}</span></div></div>
+      <div class="fila-sillas">${abajo.map(silla).join('')}</div>`;
+    $('layLeyenda').innerHTML = '<span><i class="ley libre"></i>libre</span><span><i class="ley baja"></i>menos de 70%</span><span><i class="ley media"></i>70–90%</span>' +
+      '<span><i class="ley alta"></i>90% o más</span><span><i class="ley fuera"></i>fuera de servicio</span><span><i class="ley curso"></i>sesión en curso</span>';
+    renderDetalleSillon();
+  }
+  function renderDetalleSillon() {
+    const srv = agenda.srv, l = sillonLay, d = diaVista, ses = sesionesDia(l, d);
+    const ocT = cfg.TURNOS.map(([i, f], s) => {
+      const u = (srv.cap[s] - srv.libre[srv.i(l, d, s)]) / srv.cap[s];
+      return `<div class="oc-turno"><span>Turno ${cfg.NOMBRES_TURNO[s]}</span><span class="oc"><i style="width:${Math.round(u * 100)}%"></i></span><b>${Math.round(u * 100)}%</b></div>`;
+    }).join('');
+    let h = `<div class="det-cab"><div><h3>${nomSillon(l)}</h3><span class="ref">${larga(d)}${srv.disp[srv.d(l, d)] ? '' : ' · fuera de servicio'}</span></div></div>${ocT}`;
+    h += `<h4 class="det-sub">Pacientes del día</h4>`;
+    if (!ses.length) h += '<p class="ref">Sin sesiones agendadas en este sillón este día.</p>';
+    for (const x of ses) {
+      const p = agenda.pacientePorId(x.pid), pr = cfg.PROTOCOLOS[p.prot], col = COLORES[catNom(p.cat)];
+      const dr = drogasSesion(agenda, p, x.id), ini = inicioSesion(x);
+      h += `<div class="pac" style="border-left-color:${col}">
+        <div class="pac-cab"><b>${hora(x.bloque)}–${hora(x.bloque + x.dur)} · ${quien(x.pid)}</b><span class="tipo" style="color:${col};background:${col}1A">${esc(catCfg(p.cat).corto)}</span></div>
+        <div class="ref">${esc(pr.nombre)} (${esc(pr.esquema)}) · ${esc(pr.uso)} · sesión ${numSesion(agenda, p, x.id)} de ${totSesiones(p)} · ${x.dur * cfg.BLOQUE_MIN} min · agudeza ${x.kappa}</div>
+        <div class="drogas">` +
+        dr.iv.map(c => {
+          const D = DG().DROGAS[c], pl = planDroga(c, x), [ce, te] = estadoDroga(pl), F = DG().FUENTES[D.fuente];
+          return `<div class="droga"><div class="droga-cab"><b>${esc(D.nombre)}</b><span class="est-droga ${ce}">${te}</span></div>` +
+            `<div class="droga-t"><span>Preparación: <b>${fechaHora(pl.prep)}</b> (${pl.anticipada ? 'día anterior' : 'mismo día'}, ${pl.alm})</span>` +
+            `<span class="${pl.insuf ? 'alerta' : ''}">Caduca: <b>${fechaHora(pl.cad)}</b>${pl.insuf ? ' · caduca antes de terminar la sesión: preparar justo antes' : ''}</span></div>` +
+            `<small>${esc(D.mezcla)} · estable ${horasTxt(D.f)} refrigerada y ${horasTxt(D.rt)} a temperatura ambiente${D.nota ? ' · ' + esc(D.nota) : ''} · ` +
+            `<a href="${F.url}" target="_blank" rel="noopener" title="${esc(F.txt)}">fuente: BC Cancer</a></small></div>`;
+        }).join('') + `</div>
+        ${dr.oral ? `<div class="ref">Parte oral del esquema: ${esc(dr.oral)} (la toma el paciente; farmacia no la prepara para el sillón).</div>` : ''}
+        <button type="button" class="enlace" data-ir-ses="${x.id}">Ver en el calendario →</button>
+      </div>`;
+    }
+    h += `<h4 class="det-sub">Próximos días en este sillón</h4><div class="proximos">`;
+    for (let t = d + 1; t <= Math.min(d + 10, agenda.T - 1); t++) {
+      const s2 = sesionesDia(l, t);
+      h += `<button type="button" class="prox" data-dia="${t}"><b>${corta(t)}</b><span>${s2.length ? s2.map(y => `${hora(y.bloque)} ${esc(y.pid)} (${esc(cfg.PROTOCOLOS[agenda.pacientePorId(y.pid).prot].nombre)})`).join(' · ') : 'libre'}</span></button>`;
+    }
+    h += `</div><p class="ref nota-drogas">Estabilidades de la mezcla final según BC Cancer (2026). Supuesto de preparación: día hábil anterior a las 15:00 si la estabilidad alcanza hasta el fin de la sesión; si no, el mismo día 1 h antes. Estado calculado con la hora actual en el día de hoy de la agenda.</p>`;
+    $('layDetalle').innerHTML = h;
+  }
+  function conectarLayout() {
+    $('laySala').onclick = e => { const b = e.target.closest('button[data-sala]'); if (b) { salaVista = +b.dataset.sala; sillonLay = null; render(); } };
+    $('layIzq').onclick = () => { salaVista = 0; sillonLay = null; render(); };
+    $('layDer').onclick = () => { salaVista = agenda.srv.K - 1; sillonLay = null; render(); };
+    $('layAnt').onclick = () => { diaVista = Math.max(0, diaVista - 1); render(); };
+    $('laySig').onclick = () => { diaVista = Math.min(agenda.T - 1, diaVista + 1); render(); };
+    $('layHoy').onclick = () => { diaVista = agenda.diaActual; render(); };
+    $('layPlano').onclick = e => { const b = e.target.closest('.silla'); if (b) { sillonLay = +b.dataset.l; renderLayout(); if (window.matchMedia('(max-width: 1180px)').matches) $('layDetalle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+    $('layDetalle').onclick = e => {
+      const pd = e.target.closest('[data-dia]'); if (pd) { diaVista = +pd.dataset.dia; render(); return; }
+      const ir = e.target.closest('[data-ir-ses]');
+      if (ir) { const x = agenda.sesiones[+ir.dataset.irSes]; diaVista = x.dia; verSala(x.l); resaltado = x.pid; irA('calendario'); render(); }
+    };
+  }
+
   function render() {
     $('hoyFecha').textContent = larga(agenda.diaActual);
     const met = datos.metricas[String(agenda.Lmodelo)];
@@ -595,7 +720,7 @@
       carga: 'Nunca se carga al personal por sobre su máximo de agudeza. Si conviene, se puede usar parte del espacio reservado para paliativos o abrir 1 sillón extra por profesional, con penalización.'
     }[agenda.srv.prioridad] + ` La agenda inicial simulada no se ve afectada. Carga máxima: ${num(mS * 7, 1)} puntos por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2.`;
     renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep();
-    posicionarPop();
+    posicionarPop(); renderLayout();
   }
 
   function descargarCsv() {
@@ -613,7 +738,7 @@
   }
 
   // ── Navegacion: barra lateral y vistas (calendario, estadisticas, como funciona) ──
-  const VISTAS = ['calendario', 'estadisticas', 'como-funciona'];
+  const VISTAS = ['calendario', 'layout', 'estadisticas', 'como-funciona'];
   function irA(vista, sinHash) {
     if (!VISTAS.includes(vista)) vista = 'calendario';
     for (const v of VISTAS) $('vista-' + v).hidden = v !== vista;
@@ -621,6 +746,7 @@
     $('migaVista').textContent = $('vista-' + vista).dataset.titulo;
     if (!sinHash && location.hash !== '#' + vista) history.replaceState(null, '', '#' + vista);
     cerrarMenuMovil(); window.scrollTo(0, 0);
+    if (vista === 'layout' && agenda) renderLayout();
   }
   function cerrarMenuMovil() { $('app').classList.remove('movil-abierto'); $('velo').hidden = true; }
   // Desplegables de la vista calendario: uno a la vez; al abrir uno se cierra la gestion de una sesion
@@ -654,7 +780,7 @@
 
   // ── Eventos ──
   function conectar() {
-    conectarNavegacion();
+    conectarNavegacion(); conectarLayout();
     $('formIngreso').onsubmit = calcular;
     $('propuesta').onclick = e => {
       const conf = e.target.closest('[data-confirmar]');
