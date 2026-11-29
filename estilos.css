@@ -152,7 +152,7 @@ button:disabled { opacity: .45; cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .chips span { font-size: 11.5px; background: #F3F4F6; border-radius: 999px; padding: 1px 8px; color: #374151; }
 .ges { flex-shrink: 0; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
-.ges.ok { background: #E7F6EE; color: var(--ok); } .ges.no { background: #FDECEC; color: #B4232F; }
+.ges.ok { background: #E7F6EE; color: var(--ok); } .ges.rec { background: var(--tinta); color: #fff; } .ges.no { background: #FDECEC; color: #B4232F; }
 .mov { font-size: 12px; background: #FFFBEB; border: 1px solid #FCE7A6; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
 .mov ul { margin: 4px 0 0; padding-left: 16px; } .mov li { margin: 2px 0; }
 .ref { font-size: 12.5px; color: var(--mut); }

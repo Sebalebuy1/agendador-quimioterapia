@@ -145,11 +145,11 @@
       const copia = agenda.copia(), res = copia.aplicar(prop, op, entradaActual.nombre);
       previas[op] = { agenda: copia, ...res };
     }
-    opcionSel = prop.reacomodo ? 'reacomodo' : prop.estandar ? 'estandar' : null;
+    opcionSel = prop.estandar ? 'estandar' : prop.reacomodo ? 'reacomodo' : null;
     aviso = '';
     if (opcionSel) { diaVista = prop[opcionSel].t; verSala(prop[opcionSel].l); }
     $('cajaIngreso').open = false; $('popProp').classList.remove('min'); $('popMin').textContent = '–';
-    render(); enfocarPropuesta();
+    render(); $('propuesta').scrollTop = 0; enfocarPropuesta();
   }
   // Lleva la vista a la sesion propuesta (centrada) y acopla la ventana flotante al lado opuesto
   function enfocarPropuesta() {
@@ -191,7 +191,7 @@
     const titulo = op === 'estandar' ? 'Opción A · Agenda estándar del modelo'
       : `Opción B · Empieza ${prop.estandar ? plural(prop.estandar.t - sol.t, 'día hábil', 'días hábiles') + ' antes' : 'antes'} con reacomodo`;
     return `<div class="opcion ${opcionSel === op ? 'sel' : ''}" data-op="${op}">
-      <h4><span>${titulo}</span><span class="insignias"><span class="ges ${ok ? 'ok' : 'no'}">${ok ? 'Dentro de plazo GES' : 'Fuera de plazo GES'}</span>` +
+      <h4><span>${titulo}</span><span class="insignias">${op === 'estandar' ? '<span class="ges rec">Recomendada</span>' : ''}<span class="ges ${ok ? 'ok' : 'no'}">${ok ? 'Dentro de plazo GES' : 'Fuera de plazo GES'}</span>` +
       `<span class="ges ${enVentana(sol.t, prop.limVentana) ? 'ok' : 'no'}">${enVentana(sol.t, prop.limVentana) ? 'Dentro de los 7 días tras el control' : 'Fuera de los 7 días tras el control'}</span></span></h4>
       <div class="det">
         <div><b>Inicio:</b> ${larga(sol.t)}, ${hora(pr.agenda.sesiones[p.sesiones[0]].bloque)}</div>
@@ -210,9 +210,9 @@
     const ref = prop.greedy ? `Regla de referencia (greedy, Pham et al.): inicio el ${corta(prop.greedy.t)} en ${nomSillon(prop.greedy.l)}.`
                             : 'Regla de referencia (greedy, Pham et al.): sin fecha disponible.';
     let html = '';
-    if (prop.reacomodo) html += tarjetaOpcion('reacomodo');
     if (prop.estandar) html += tarjetaOpcion('estandar');
     else html += `<div class="resumen"><b>Sin fecha disponible</b> en el horizonte de la agenda con estas condiciones. Revisa la configuración de la unidad.</div>`;
+    if (prop.reacomodo) html += tarjetaOpcion('reacomodo');
     html += `<div class="ref">${ref}</div><div class="acciones"><button class="sec" id="btnCancelar">Descartar propuesta</button></div>`;
     $('propuesta').innerHTML = html;
   }
