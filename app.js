@@ -1,7 +1,7 @@
 /* Interfaz del agendador: ingreso manual de pacientes y gestion de reservas sobre el motor (motor.js) y el modelo (modelo.json). */
 (function () {
   'use strict';
-  const CLAVE = 'agendador-quimio-v6';
+  const CLAVE = 'agendador-quimio-v7';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -62,17 +62,17 @@
   function recuperar() {
     try {
       const j = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-      if (!j || !j.agenda.opts.salas || j.agenda.opts.mSillon == null) return false;
+      if (!j || !j.agenda.opts.salas || !j.agenda.opts.exposicion) return false;
       agenda = Motor.Agenda.importar(datos, j.agenda); fechaInicio = new Date(j.fechaInicio); fechas.length = 0;
       $('cfgEnf1').value = j.agenda.opts.salas[0].enf; $('cfgEnf2').value = j.agenda.opts.salas[1].enf; $('cfgGamma').value = j.agenda.opts.gamma;
-      $('cfgM').value = j.agenda.opts.mSillon; $('cfgPrioridad').value = j.agenda.opts.prioridad || 'enfermeria'; $('cfgLam').value = j.agenda.opts.lam != null ? j.agenda.opts.lam : '';
+      $('cfgM').value = j.agenda.opts.iccMax; $('cfgPrioridad').value = j.agenda.opts.prioridad || 'enfermeria'; $('cfgLam').value = j.agenda.opts.lam != null ? j.agenda.opts.lam : '';
       $('cfgSemilla').value = j.semilla;
       return true;
     } catch (e) { return false; }
   }
   function nuevaAgenda() {
     const salas = [{ n: 7, enf: Math.max(1, +$('cfgEnf1').value || 1), tens: 1 }, { n: 12, enf: Math.max(1, +$('cfgEnf2').value || 2), tens: 1 }];
-    const opts = { salas, gamma: +$('cfgGamma').value, m: cfg.M_AGUDEZA, mSillon: +$('cfgM').value || cfg.M_AGUDEZA / cfg.SILLONES_POR_ENF,
+    const opts = { salas, gamma: +$('cfgGamma').value, m: cfg.M_AGUDEZA, exposicion: true, iccMax: +$('cfgM').value || cfg.ICC_NIVELES[2],
       prioridad: $('cfgPrioridad').value, lam: $('cfgLam').value === '' ? null : +$('cfgLam').value };
     agenda = new Motor.Agenda(datos, opts);
     // La agenda inicial se llena siempre con el regimen alternante y las reglas sin relajar
@@ -89,11 +89,6 @@
              `<span>${x.grupo}${x.urgente ? ' · no espera' : ''} · plazo GES ${x.plazo_corridos} días</span></button>`;
     }).join('');
     $('inCat').onclick = e => { const b = e.target.closest('.cat'); if (b) { form.cat = +b.dataset.c; actualizarFormulario(true); } };
-    $('inKappa').onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
-      [...$('inKappa').children].forEach(x => x.classList.toggle('on', x === b));
-      form.kc = +b.dataset.v; actualizarExpo();
-    };
     $('inDur').oninput = () => { $('inDurTxt').textContent = `${$('inDur').value} min`; };
     $('inPrep').oninput = actualizarPrep;
     $('inProt').onchange = actualizarExpo;
@@ -113,11 +108,12 @@
     $('inDurTxt').textContent = `${$('inDur').value} min`;
     actualizarPrep(); actualizarExpo();
   }
-  // Agudeza de la sesion = el mayor nivel entre cuidado de enfermeria y exposicion del esquema
+  // Exposicion del personal: administraciones de citostaticos (drogas de la Tabla 1 de NIOSH por vena) de cada sesion
   function actualizarExpo() {
-    const prot = +$('inProt').value, e = cfg.PROTOCOLOS[prot].expo, k = Math.max(form.kc, e);
-    $('inExpo').innerHTML = `Exposición del esquema: <b>nivel ${e}</b>, ${esc(expoTxt(prot))}.<br>` +
-      `Agudeza de la sesión = el mayor de los dos = <b>${k}</b>${k > form.kc ? ' (la sube la exposición del personal)' : ''}.`;
+    const p = cfg.PROTOCOLOS[+$('inProt').value], n = p.drogas_t1.length, lim = agenda.opts.iccMax * 4;
+    $('inExpo').innerHTML = n ? `Cada sesión suma <b>${plural(n, 'administración', 'administraciones')} de citostáticos</b> (${esc(p.drogas_t1.join(', '))}), ` +
+      `que cuentan para el límite de ${num(lim, 0)} por profesional y turno (ICC ${num(agenda.opts.iccMax)} × 4 h efectivas).`
+      : 'Este esquema no tiene drogas de la Tabla 1 de NIOSH por vena: no suma exposición del personal.';
   }
   function actualizarPrep() {
     const v = +$('inPrep').value;
@@ -207,7 +203,7 @@
         <div><b>Inicio:</b> ${larga(sol.t)}, ${hora(pr.agenda.sesiones[p.sesiones[0]].bloque)}</div>
         <div><b>${nomSillon(sol.l)}</b> · espera ${plural(espera, 'día hábil', 'días hábiles')}, ${corridos(prop.a, sol.t)} corridos (plazo ${c.plazo_corridos})</div>
         ${chipsSesiones(pr.agenda, p.sesiones)}
-        ${exc > 0 ? `<div class="ref">Agrega ${num(exc, 0)} punto(s) de sobrecarga al personal de enfermería en esas fechas.</div>` : ''}
+        ${exc > 0 ? `<div class="ref">Supera el límite de exposición (ICC) en ${plural(Math.round(exc), 'administración', 'administraciones')} de citostáticos en esas fechas.</div>` : ''}
         ${htmlRelaja(sol)}
       </div>${op === 'reacomodo' ? htmlCambios(pr.cambios) : ''}
       <div class="acciones"><button class="pri" data-confirmar="${op}">Agendar esta opción</button></div>
@@ -301,7 +297,7 @@
         <div><b>${nomSillon(sol.l)}</b> · ${plural(ids.length, 'sesión', 'sesiones')} con el espaciado del protocolo</div>
         ${chipsSesiones(pv.agenda, ids)}
         ${mismo ? '<div class="ref">Es el mismo cupo que tiene hoy: no hay uno mejor con estas condiciones.</div>' : ''}
-        ${exc > 0 ? `<div class="ref">Agrega ${num(exc, 0)} punto(s) de sobrecarga de enfermería.</div>` : ''}
+        ${exc > 0 ? `<div class="ref">Supera el límite de exposición (ICC) en ${plural(Math.round(exc), 'administración', 'administraciones')}.</div>` : ''}
         ${htmlRelaja(sol)}
       </div>${op === 'reacomodo' ? htmlCambios(pv.cambios) : ''}
       <div class="acciones"><button class="pri" data-reagendar="${op}" ${mismo ? 'disabled' : ''}>Reagendar con esta opción</button></div>
@@ -316,7 +312,7 @@
     const restantes = p.sesiones.slice(p.sesiones.indexOf(ses.id));
     let h = `<div class="ges-cab"><h2>Gestionar sesión</h2><button class="cerrar" id="gCerrar" aria-label="Cerrar">×</button></div>
       <div class="ficha"><span class="punto" style="background:${COLORES[catNom(p.cat)]}"></span><b>${esc(p.pid)} · ${esc(p.nombre)}</b>
-        <div>${esc(tipoNom(p.cat))} (${catCfg(p.cat).grupo.toLowerCase()}) · ${agudezaTxt(ses.kappa, p.kc != null ? p.kc : ses.kappa, ag_expo(p.prot))}</div>
+        <div>${esc(tipoNom(p.cat))} (${catCfg(p.cat).grupo.toLowerCase()}) · exposición: ${plural(ses.kappa, 'administración', 'administraciones')} de citostáticos por sesión</div>
         <div>${esc(proto.nombre)} (${esc(proto.esquema)}) · sesión ${n} de ${tot}</div>
         <div><b>${larga(ses.dia)}</b> · ${hora(ses.bloque)}–${hora(ses.bloque + ses.dur)} · ${nomSillon(ses.l)}</div>
         ${p.previo ? `<div class="ref">Paciente en tratamiento al iniciar la agenda${p.sesionesPrevias ? ` (${p.sesionesPrevias} sesión(es) ya realizadas)` : ''}.</div>`
@@ -332,7 +328,7 @@
       const etiqueta = o => `${hora(o.bloque)}–${hora(o.bloque + ses.dur)} · ${nomSillon(o.l)}` +
         (o.actual ? ' (actual)' : '') + (o === sugerida ? ' ★ sugerida' : '') +
         (o.desplaza ? ` · mueve la hora de ${plural(o.desplaza, 'sesión', 'sesiones')}` : '') +
-        (o.sobrecarga ? ' · sobrecarga del personal de enfermería' : '');
+        (o.sobrecarga ? ' · supera el límite de exposición (ICC)' : '');
       h += `<p class="nota">Cupos posibles el mismo día. La hora resulta del orden de las sesiones en el sillón durante el día; la fecha y el protocolo no cambian.</p>
         <label>Nuevo cupo <select id="gHora">${opciones.map((o, k) => `<option value="${k}" ${k === gestion.horaSel ? 'selected' : ''}>${etiqueta(o)}</option>`).join('')}</select></label>`;
       const o = opciones[gestion.horaSel];
@@ -344,9 +340,7 @@
           <input id="gDur" type="range" min="35" max="235" step="5" value="${ses.dur * cfg.BLOQUE_MIN}"></div>
         ${restantes.length > 1 ? `<label class="chk"><input type="checkbox" id="gTodas"> Aplicar también a ${restantes.length === 2 ? 'su sesión siguiente' : `sus ${restantes.length - 1} sesiones siguientes`}</label>`
                                : '<input type="checkbox" id="gTodas" hidden disabled><p class="nota">Es su última sesión agendada.</p>'}
-        <div class="etq">Agudeza por cuidado de enfermería (sesiones futuras)</div>
-        <div class="seg" id="gKappa">${[1, 2, 3].map(v => `<button type="button" data-v="${v}" class="${v === (p.kc != null ? p.kc : ses.kappa) ? 'on' : ''}">${v} · ${['poca', 'intermedia', 'mucha'][v - 1]}</button>`).join('')}</div>
-        <p class="nota">La agudeza de la sesión es el mayor nivel entre este cuidado y la exposición del esquema (nivel ${ag_expo(p.prot)}: ${esc(expoTxt(p.prot))}). Una duración mayor solo se acepta si cabe en el sillón y turno de cada sesión; si no cabe, usa Cambiar hora o Reagendar.</p>
+        <p class="nota">La exposición del personal la fija el esquema: ${plural(ses.kappa, 'administración', 'administraciones')} de citostáticos por sesión. Una duración mayor solo se acepta si cabe en el sillón y turno de cada sesión; si no cabe, usa Cambiar hora o Reagendar.</p>
         <div class="acciones"><button class="pri" id="gGuardarDatos">Guardar cambios</button></div>`;
     } else if (gestion.tab === 'reagendar') {
       const completo = p.sesiones.indexOf(ses.id) === 0 && !p.previo, minimo = completo ? agenda.diaActual : ses.dia;
@@ -364,7 +358,7 @@
         h += `<div class="resumen">${pr.completo ? (pr.urgente ? `<b>Prioritario (paliativo):</b> primer cupo disponible desde que está listo.`
             : `<b>Programado:</b> el modelo predice una espera ideal de <b>${num(pr.w)} días hábiles</b> desde hoy, acotada a la ventana del control (w̄ = ${pr.wbar}); busca desde el ${corta(pr.desde)}.`)
             : `Busca el primer cupo desde el ${corta(pr.desde)} con sillón, personal de enfermería y la reserva γ = ${Math.round(pr.gamma * 100)}% para pacientes paliativos.`}
-            <br><span class="ref">${plural(pr.rel.length, 'sesión', 'sesiones')} de ${pr.dur * cfg.BLOQUE_MIN} min · agudeza ${pr.kappa}</span></div>`;
+            <br><span class="ref">${plural(pr.rel.length, 'sesión', 'sesiones')} de ${pr.dur * cfg.BLOQUE_MIN} min · ${plural(pr.kappa, 'administración', 'administraciones')} de citostáticos</span></div>`;
         if (pr.reacomodo) h += tarjetaReagenda('reacomodo');
         if (pr.estandar) h += tarjetaReagenda('estandar');
         else h += '<div class="resumen"><b>Sin cupo</b> en el horizonte con estas condiciones.</div>';
@@ -425,7 +419,7 @@
       const ses = agenda.sesiones[gestion.sid], kb = document.querySelector('#gKappa button.on');
       const durNueva = Math.ceil(+$('gDur').value / cfg.BLOQUE_MIN);
       const res = agenda.editarDatos(gestion.sid, { dur: durNueva !== ses.dur || $('gTodas').checked ? durNueva : null, todas: $('gTodas').checked,
-        kc: kb ? +kb.dataset.v : null, nombre: $('gNombre') ? $('gNombre').value.trim() : null });
+        kc: null, nombre: $('gNombre') ? $('gNombre').value.trim() : null });
       if (!res.ok) { gestion.msg = `<div class="resumen error-msg"><b>No cabe</b> en su sillón el ${res.fallas.map(corta).join(', ')}. Usa <i>Cambiar hora</i> o <i>Reagendar</i>.</div>`; render(); return; }
       guardar(); const id = gestion.sid; abrirGestion(id, 'datos', false);
       gestion.msg = `<div class="resumen ok-msg">Datos guardados.${res.cambios.length ? ` Se ajustó la hora de ${plural(res.cambios.length, 'sesión', 'sesiones')} del mismo sillón y día.` : ''}</div>`;
@@ -559,7 +553,7 @@
     const ag = agenda, solo = $('soloManuales').checked;
     const lista = ag.pacientes.filter(p => !solo || !p.previo).slice().reverse();
     if (!lista.length) { $('tabla').innerHTML = '<tr><td class="vacio">Aún no hay ingresos manuales. Usa el formulario “Ingresar paciente”.</td></tr>'; return; }
-    let h = '<tr><th>ID</th><th>Nombre</th><th>Tipo</th><th>Esquema</th><th>Agudeza</th><th>Admisión</th><th>Inicio</th><th>Espera</th><th>GES</th><th>Sillón</th><th>Próxima sesión</th><th>w̄</th><th>Estado</th></tr>';
+    let h = '<tr><th>ID</th><th>Nombre</th><th>Tipo</th><th>Esquema</th><th>Exposición</th><th>Admisión</th><th>Inicio</th><th>Espera</th><th>GES</th><th>Sillón</th><th>Próxima sesión</th><th>w̄</th><th>Estado</th></tr>';
     for (const p of lista) {
       const prox = p.sesiones.map(id => ag.sesiones[id]).find(x => x.dia >= ag.diaActual);
       const ok = p.previo || !p.sesiones.length ? null : cumpleGes(p);
@@ -567,7 +561,7 @@
         p.reagendas ? `reagendado ×${p.reagendas}` : '', p.canceladas ? `${p.canceladas} cancelada(s)` : '', p.omitidas ? `${p.omitidas} omitida(s)` : ''].filter(Boolean).join(' · ');
       h += `<tr class="fila-pac" data-pid="${esc(p.pid)}"><td>${esc(p.pid)}</td><td>${esc(p.nombre)}</td>` +
            `<td><span class="punto" style="background:${COLORES[catNom(p.cat)]}"></span>${esc(catCfg(p.cat).corto)}</td>` +
-           `<td>${esc(cfg.PROTOCOLOS[p.prot].nombre)}</td><td title="cuidado ${p.kc != null ? p.kc : '—'} · exposición ${ag_expo(p.prot)}">${p.kappa}</td><td>${p.previo ? '—' : corta(p.a)}</td><td>${p.inicio >= 0 ? corta(p.inicio) : 'antes del día 1'}</td>` +
+           `<td>${esc(cfg.PROTOCOLOS[p.prot].nombre)}</td><td title="administraciones de citostáticos por sesión: ${esc(cfg.PROTOCOLOS[p.prot].drogas_t1.join(', ') || 'ninguna')}">${p.kappa}</td><td>${p.previo ? '—' : corta(p.a)}</td><td>${p.inicio >= 0 ? corta(p.inicio) : 'antes del día 1'}</td>` +
            `<td>${p.previo ? '—' : (p.inicio - p.a) + ' d'}</td><td>${ok === null ? '—' : `<span class="ges ${ok ? 'ok' : 'no'}">${ok ? 'Cumple' : 'No cumple'}</span>`}</td>` +
            `<td>${nomSillon(p.sillon)}</td><td>${prox ? corta(prox.dia) + ' ' + hora(prox.bloque) : p.canceladas ? 'cancelado' : 'terminado'}</td>` +
            `<td>${p.previo || catCfg(p.cat).urgente ? '—' : num(p.w)}</td><td>${estado}</td></tr>`;
@@ -663,7 +657,7 @@
       const dr = drogasSesion(agenda, p, x.id), ini = inicioSesion(x);
       h += `<div class="pac" style="border-left-color:${col}">
         <div class="pac-cab"><b>${hora(x.bloque)}–${hora(x.bloque + x.dur)} · ${quien(x.pid)}</b><span class="tipo" style="color:${col};background:${col}1A">${esc(catCfg(p.cat).corto)}</span></div>
-        <div class="ref">${esc(pr.nombre)} (${esc(pr.esquema)}) · ${esc(pr.uso)} · sesión ${numSesion(agenda, p, x.id)} de ${totSesiones(p)} · ${x.dur * cfg.BLOQUE_MIN} min · agudeza ${x.kappa}</div>
+        <div class="ref">${esc(pr.nombre)} (${esc(pr.esquema)}) · ${esc(pr.uso)} · sesión ${numSesion(agenda, p, x.id)} de ${totSesiones(p)} · ${x.dur * cfg.BLOQUE_MIN} min · exposición: ${plural(x.kappa, 'administración', 'administraciones')} de citostáticos</div>
         <div class="drogas">` +
         dr.iv.map(c => {
           const D = DG().DROGAS[c], pl = planDroga(c, x), [ce, te] = estadoDroga(pl), F = DG().FUENTES[D.fuente];
@@ -712,22 +706,22 @@
       $('salaInfo' + k).textContent = `${x.n} sillones · ${x.enf} profesional${x.enf > 1 ? 'es' : ''} de enfermería y ${x.tens} TENS`;
     }
     document.querySelectorAll('.v-ratio').forEach(e => { e.textContent = agenda.opts.ratio; });
-    const mS = agenda.opts.mSillon, mTxt = `${num(mS, 1)} (${num(mS * 7, 1)} por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2)`;
+    const icc = agenda.opts.iccMax, lim = icc * 4, mTxt = `${num(lim, 0)}`;
     document.querySelectorAll('.v-m').forEach(e => { e.textContent = mTxt; });
     $('cfgPrioridadNota').textContent = {
-      enfermeria: 'Nunca se usa un sillón que el personal de su sala no alcanza a atender. Si conviene, se puede usar parte del espacio reservado para paliativos o cargar más al personal, con penalización.',
-      sillon: 'Nunca se usa el espacio reservado para pacientes paliativos. Si conviene, se puede abrir 1 sillón extra por profesional o cargar más al personal, con penalización.',
-      carga: 'Nunca se carga al personal por sobre su máximo de agudeza. Si conviene, se puede usar parte del espacio reservado para paliativos o abrir 1 sillón extra por profesional, con penalización.'
-    }[agenda.srv.prioridad] + ` La agenda inicial simulada no se ve afectada. Carga máxima: ${num(mS * 7, 1)} puntos por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2.`;
-    renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep();
+      enfermeria: 'Nunca se usa un sillón que el personal de su sala no alcanza a atender. Si conviene, se puede usar parte del espacio reservado para paliativos o superar el límite de exposición del personal, con penalización.',
+      sillon: 'Nunca se usa el espacio reservado para pacientes paliativos. Si conviene, se puede abrir 1 sillón extra por profesional o superar el límite de exposición del personal, con penalización.',
+      carga: 'Nunca se supera el límite de exposición del personal (ICC). Si conviene, se puede usar parte del espacio reservado para paliativos o abrir 1 sillón extra por profesional, con penalización.'
+    }[agenda.srv.prioridad] + ` La agenda inicial simulada no se ve afectada. Límite de exposición: ${num(lim, 0)} administraciones de citostáticos por profesional y turno (ICC ${num(icc)} × 4 h efectivas).`;
+    renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep(); actualizarExpo();
     posicionarPop(); renderLayout();
   }
 
   function descargarCsv() {
-    const ag = agenda, filas = [['id', 'nombre', 'tipo', 'esquema', 'agudeza', 'exposicion', 'drogas_tabla1_niosh', 'sesion', 'fecha', 'hora_inicio', 'hora_fin', 'sala', 'sillon', 'tipo_ingreso']];
+    const ag = agenda, filas = [['id', 'nombre', 'tipo', 'esquema', 'administraciones_citostaticos', 'drogas_tabla1_niosh', 'sesion', 'fecha', 'hora_inicio', 'hora_fin', 'sala', 'sillon', 'tipo_ingreso']];
     for (const p of ag.pacientes) p.sesiones.forEach(id => {
       const x = ag.sesiones[id], f = fecha(x.dia);
-      filas.push([p.pid, p.nombre, tipoNom(p.cat), cfg.PROTOCOLOS[p.prot].nombre, x.kappa, ag_expo(p.prot), cfg.PROTOCOLOS[p.prot].drogas_t1.join(', '), numSesion(ag, p, id),
+      filas.push([p.pid, p.nombre, tipoNom(p.cat), cfg.PROTOCOLOS[p.prot].nombre, x.kappa, cfg.PROTOCOLOS[p.prot].drogas_t1.join(', '), numSesion(ag, p, id),
         `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`,
         hora(x.bloque), hora(x.bloque + x.dur), salaDe(x.l) + 1, numEnSala(x.l), p.previo ? 'en tratamiento' : 'ingreso manual']);
     });
@@ -829,9 +823,9 @@
     };
     // La reserva gamma y la carga maxima m se aplican sin regenerar; los sillones por profesional de enfermeria, al generar
     for (const id of ['cfgGamma', 'cfgM', 'cfgPrioridad']) $(id).onchange = () => {
-      agenda.opts.gamma = +$('cfgGamma').value; agenda.opts.mSillon = +$('cfgM').value || agenda.opts.mSillon;
+      agenda.opts.gamma = +$('cfgGamma').value; agenda.opts.iccMax = +$('cfgM').value || agenda.opts.iccMax;
       agenda.opts.prioridad = $('cfgPrioridad').value;
-      agenda.srv.mSillon = agenda.opts.mSillon; agenda.srv.prioridad = agenda.opts.prioridad;
+      agenda.srv.iccMax = agenda.opts.iccMax; agenda.srv.prioridad = agenda.opts.prioridad;
       limpiarPropuesta(); cerrarGestion(); aviso = ''; guardar(); render();
     };
     $('btnCsv').onclick = descargarCsv;
@@ -841,7 +835,7 @@
   fetch('modelo.json?v=202611281900').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
-    $('cfgM').value = cfg.M_AGUDEZA / cfg.SILLONES_POR_ENF;
+    $('cfgM').value = cfg.ICC_NIVELES[2];
     if (!recuperar()) nuevaAgenda();
     diaVista = agenda.diaActual;
     armarFormulario(); conectar(); render();

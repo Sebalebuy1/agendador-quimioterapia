@@ -49,6 +49,10 @@
       // Con salas, la capacidad de carga se calibra por sillon atendido (mSillon): por profesional = mSillon x sus sillones.
       // 'prioridad' = componente estricto en la asignacion manual ('sillon', 'enfermeria' o 'carga').
       this.mSillon = opts.mSillon != null ? opts.mSillon : null; this.prioridad = opts.prioridad || 'enfermeria';
+      // Exposicion del personal (MINSAL, 2016): si se da iccMax, la capacidad de cada sala y turno es
+      // iccMax x horas efectivas del turno x profesionales presentes (administraciones de citostaticos permitidas).
+      this.iccMax = opts.iccMax != null ? opts.iccMax : null;
+      this.horasTurno = cfg.HORAS_TURNO || this.cap.map(c => c * cfg.BLOQUE_MIN / 60);
       // Salas: tamano y sillones por profesional (cobertura). Sin salas: una sola, con la razon opts.ratio.
       const salas = opts.salas && opts.salas.length ? opts.salas : [{ n: L, enf: Math.ceil(L / opts.ratio), ratio: opts.ratio }];
       this.K = salas.length; this.salas = salas;
@@ -76,6 +80,7 @@
     cargaTurno(t, s, k) { let c = 0; for (let l = 0; l < this.L; l++) if (k == null || this.salaDe[l] === k) c += this.carga[this.i(l, t, s)]; return c; }
     capCarga(t, s, k) {
       if (k == null) { let c = 0; for (let q = 0; q < this.K; q++) c += this.capCarga(t, s, q); return c; }
+      if (this.iccMax != null) return this.iccMax * this.horasTurno[s] * this.dot(t, s, k);
       return (this.mSillon != null ? this.mSillon * this.ratioSala[k] : this.m) * this.dot(t, s, k);
     }
     mProfesional(k) { return this.mSillon != null ? this.mSillon * this.ratioSala[k || 0] : this.m; }
@@ -244,7 +249,8 @@
       this.Lmodelo = tam.includes(this.L) ? this.L : tam.filter(n => n <= this.L).pop() || tam[0];
       this.modelo = datos.modelos[String(this.Lmodelo)];
       if (opts.salas && opts.mSillon == null) opts.mSillon = this.cfg.M_AGUDEZA / this.cfg.SILLONES_POR_ENF;
-      this.srv = new Servidor(this.cfg, this.L, this.T, { ratio: opts.ratio, m: opts.m, salas: opts.salas, mSillon: opts.mSillon, prioridad: opts.prioridad });
+      if (opts.exposicion && opts.iccMax == null) opts.iccMax = (this.cfg.ICC_NIVELES || [1, 3, 4.5])[2];
+      this.srv = new Servidor(this.cfg, this.L, this.T, { ratio: opts.ratio, m: opts.m, salas: opts.salas, mSillon: opts.mSillon, prioridad: opts.prioridad, iccMax: opts.exposicion ? opts.iccMax : null });
       this.pacientes = []; this.sesiones = []; this.orden = new Map(); this.diaActual = 0; this.contador = 0;
     }
     get cat() { return this.cfg.CATEGORIAS; }
@@ -273,7 +279,9 @@
     // Exposicion del personal: drogas de la Tabla 1 de NIOSH por vena en cada sesion del esquema
     nT1(prot) { return (this.cfg.PROTOCOLOS[prot].drogas_t1 || []).length; }
     expo(prot) { const e = this.cfg.PROTOCOLOS[prot].expo; return e == null ? 1 : e; }
-    agudeza(kc, prot) { return Math.max(kc, this.expo(prot)); }
+    // Con opts.exposicion, el tercer componente es la exposicion: administraciones de citostaticos (drogas de la
+    // Tabla 1 de NIOSH por vena, una por droga) en la sesion; el cuidado de enfermeria (kc) deja de usarse.
+    agudeza(kc, prot) { return this.opts.exposicion ? this.nT1(prot) : Math.max(kc, this.expo(prot)); }
     // ICC semanal (MINSAL, 2016): administraciones de drogas de la Tabla 1 / horas efectivas del personal de enfermeria
     iccSemanas(desde, nSem) {
       const S = this.srv.S, horas = this.cfg.HORAS_TURNO || this.cfg.TURNOS.map(() => 4), r = [];
@@ -317,7 +325,7 @@
     generarInicial(semilla, regimen) {
       const cfg = this.cfg, rng = crearRng(semilla), L = this.L, S = this.srv.S;
       const largo = cfg.MAX_DIAS_CALENT + this.T + cfg.VENTANA + cfg.MAX_SPAN;
-      const w = new Servidor(cfg, L, largo, { ratio: this.opts.ratio, m: this.opts.m, salas: this.opts.salas, mSillon: this.opts.mSillon });
+      const w = new Servidor(cfg, L, largo, { ratio: this.opts.ratio, m: this.opts.m, salas: this.opts.salas, mSillon: this.opts.mSillon, iccMax: this.opts.exposicion ? this.opts.iccMax : null });
       const nominalBase = Math.ceil(L / (this.opts.ratio || 1)), K = w.K;
       for (let t = 0; t < largo; t++) {
         const nombre = regimen === 'alternante' ? (Math.floor(t / 5) % 2 === 0 ? 'sillon_limitante' : 'enfermeria_limitante') : regimen;
@@ -381,7 +389,7 @@
       const prot = entrada.prot, offs = this.offs(prot), dur = entrada.dur;
       // Agudeza: el mayor nivel entre cuidado (kc) y exposicion del esquema; 'kappa' directo se acepta tal cual
       const kc = entrada.kc != null ? entrada.kc : entrada.kappa;
-      const kappa = entrada.kc != null ? this.agudeza(entrada.kc, prot) : entrada.kappa;
+      const kappa = this.opts.exposicion ? this.nT1(prot) : entrada.kc != null ? this.agudeza(entrada.kc, prot) : entrada.kappa;
       const gamma = urgente ? 0 : this.opts.gamma, turnos = entrada.turno == null ? null : [entrada.turno];
       // Ventana de inicio tras el control (directriz D1): el control es el dia de ingreso
       const vent = cfg.VENTANA_CONTROL == null ? Infinity : cfg.VENTANA_CONTROL, limVentana = a + vent;
