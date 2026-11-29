@@ -207,15 +207,9 @@
     pop.hidden = !prop && !aviso;
     $('popTit').textContent = prop ? `Propuesta de agenda · ${tipoNom(prop.cat)}` : 'Agenda actualizada';
     if (!prop) { $('propuesta').innerHTML = aviso; return; }
-    const c = catCfg(prop.cat), proto = cfg.PROTOCOLOS[prop.prot];
-    const resumen = prop.urgente
-      ? `<b>${esc(tipoNom(prop.cat))} · prioritario.</b> No espera: va al primer cupo disponible desde que está listo (${corta(prop.r)}), sin predicción, como en el Algoritmo 2.`
-      : `<b>${esc(tipoNom(prop.cat))} · programado.</b> El modelo predice una espera ideal de <b>${num(prop.w)} días hábiles</b>` +
-        (prop.wbarModelo > prop.wbar ? `, acotada a la ventana de 7 días corridos tras el control (w̄ = ${prop.wbar} días hábiles)` : ` (w̄ = ${prop.wbar})`) +
-        `: busca fecha desde el ${corta(prop.desde)} para dejar espacio a pacientes paliativos que aún no llegan. Reserva γ = ${Math.round(prop.gamma * 100)}%.`;
     const ref = prop.greedy ? `Regla de referencia (greedy, Pham et al.): inicio el ${corta(prop.greedy.t)} en ${nomSillon(prop.greedy.l)}.`
                             : 'Regla de referencia (greedy, Pham et al.): sin fecha disponible.';
-    let html = `<div class="resumen">${resumen}<br><span class="ref">${esc(proto.nombre)} · ${proto.offsets.length} sesiones de ${prop.dur * cfg.BLOQUE_MIN} min · ${agudezaTxt(prop.kappa, prop.kc, prop.expo)} · control hoy, inicio hasta el ${corta(prop.limVentana)} · plazo GES ${corta(prop.d)} (${c.plazo_corridos} días corridos)</span></div>`;
+    let html = '';
     if (prop.reacomodo) html += tarjetaOpcion('reacomodo');
     if (prop.estandar) html += tarjetaOpcion('estandar');
     else html += `<div class="resumen"><b>Sin fecha disponible</b> en el horizonte de la agenda con estas condiciones. Revisa la configuración de la unidad.</div>`;
