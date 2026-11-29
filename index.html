@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202611282230">
+<link rel="stylesheet" href="estilos.css?v=202611290100">
 </head>
 <body>
 <div class="app" id="app">
@@ -59,17 +59,18 @@
           <label>Profesionales de enfermería en la sala 2
             <input id="cfgEnf2" type="number" min="1" max="12" value="2"></label>
         </div>
-        <label>Régimen de restricción
-          <select id="cfgRegimen">
-            <option value="alternante">Alternante (semanas de sillón y de enfermería limitante)</option>
-            <option value="sillon_limitante">Sillón limitante (sillones fuera de servicio)</option>
-            <option value="enfermeria_limitante">Enfermería limitante (ausencias)</option>
+        <label>Componente más estricto al asignar
+          <select id="cfgPrioridad">
+            <option value="enfermeria">Enfermería: nunca sobrepasar la cobertura del personal</option>
+            <option value="sillon">Sillón: nunca usar la reserva para paliativos</option>
+            <option value="carga">Carga: nunca sobrepasar la carga máxima de agudeza</option>
           </select></label>
+        <p class="nota" id="cfgPrioridadNota"></p>
         <div class="dos">
           <label>Reserva para pacientes paliativos γ
             <select id="cfgGamma"><option value="0">0%</option><option value="0.05">5%</option><option value="0.1" selected>10%</option><option value="0.2">20%</option></select></label>
-          <label>Carga máx. por profesional de enfermería por turno (m)
-            <input id="cfgM" type="number" min="3" max="20" value="11"></label>
+          <label>Carga máx. por sillón atendido y turno (m)
+            <input id="cfgM" type="number" min="1" max="15" step="0.5" value="5.5"></label>
         </div>
         <div class="dos">
           <label>Pacientes nuevos por día (simulación)
@@ -173,9 +174,10 @@
         </div>
         <article class="documento">
       <div class="explica">
-        <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023), aplicado a las dos salas de INCANCER. Para agendar, los 19 sillones forman un solo bloque: un paciente puede quedar en cualquier sillón de cualquier sala. El personal, en cambio, es fijo en cada sala y no atiende en la otra: en la sala 1, 1 profesional de enfermería cubre sus 7 sillones; en la sala 2, 2 profesionales cubren 12 (6 cada uno), con 1 TENS por sala. Un sillón solo se puede usar en un turno si está en servicio y el personal presente en su sala alcanza a cubrirlo; si falta la única profesional de la sala 1, esa sala no atiende ese turno. La carga de enfermería (suma de agudezas) se mide por sala y turno, con un máximo de <span class="v-m">11</span> puntos por profesional; los TENS no suman capacidad de carga. El personal trabaja en turnos AM (08:00–12:00) y PM (12:00–16:00): el motor asigna cada sesión dentro de un turno, pero el paciente no elige turno.</p>
+        <p><b>Modelo.</b> Es el modelo final de la tesis: el agendamiento online basado en predicción de Pham et al. (2023) sobre un servidor tripartito de quimioterapia (Karakaya, Gul y Çelik, 2023), aplicado a las dos salas de INCANCER. Para agendar, los 19 sillones forman un solo bloque: un paciente puede quedar en cualquier sillón de cualquier sala. El personal, en cambio, es fijo en cada sala y no atiende en la otra: en la sala 1, 1 profesional de enfermería cubre sus 7 sillones; en la sala 2, 2 profesionales cubren 12 (6 cada uno), con 1 TENS por sala. Un sillón solo se puede usar en un turno si está en servicio y el personal presente en su sala alcanza a cubrirlo; si falta la única profesional de la sala 1, esa sala no atiende ese turno. La carga de enfermería (suma de agudezas) se mide por sala y turno, con un máximo de <span class="v-m">5,5</span> puntos por sillón que atiende cada profesional; los TENS no suman capacidad de carga. El personal trabaja en turnos AM (08:00–12:00) y PM (12:00–16:00): el motor asigna cada sesión dentro de un turno, pero el paciente no elige turno.</p>
         <p><b>Tres tipos de paciente.</b> <i>Cuidados paliativos</i> (prioritario, plazo GES de 5 días): no espera y va al primer cupo disponible. <i>Tratamiento primario</i> (30 días; incluye la quimioterapia antes de operar) y <i>tratamiento adyuvante</i> (20 días; después de la cirugía) son programados: un regresor XGBoost, entrenado con soluciones óptimas que conocen el futuro, predice cuántos días conviene esperar según el estado de la agenda, para dejar espacio a los paliativos que aún no llegan. Esa espera se acota a la <b>ventana de 7 días corridos tras el control</b> con el oncólogo, y se respeta la reserva γ para pacientes paliativos. Todas las sesiones del esquema quedan reservadas en el mismo sillón, en las fechas que fija el protocolo.</p>
         <p><b>Agudeza y exposición del personal.</b> La agudeza (1, 2 o 3) es el mayor nivel entre el cuidado de enfermería que requiere el paciente y la exposición del personal a drogas peligrosas: un esquema sin drogas de la Tabla 1 de NIOSH (2024) por vena es nivel 1; con una, nivel 2; con dos o más, nivel 3. La suma de agudezas de cada turno es la carga de enfermería. Como la exposición sube la agudeza media (de 1,4 a 2,6), la capacidad m se reescaló de 6 a 11 puntos por turno para conservar la calibración. El ICC semanal del protocolo MINSAL (2016) se muestra como indicador, no como restricción.</p>
+        <p><b>Componente más estricto.</b> Cada componente del servidor tiene una parte que nunca se relaja (sillón en servicio y con tiempo libre; al menos un profesional en la sala) y una parte que sí se puede relajar: la reserva γ del sillón para paliativos, la cobertura del personal (hasta 1 sillón extra por profesional presente) y la carga máxima de agudeza. En la asignación manual eliges cuál de los tres es estricto; los otros dos se pueden relajar pagando una penalización en días de espera equivalentes: 1 por día de espera, 100 por día de atraso GES, 0,2 por cada 5 min de reserva usada, 3 por sillón abierto sobre la cobertura y 0,5 por punto de sobrecarga. La opción A minimiza esa suma; la opción B (reacomodo) nunca relaja nada. La agenda inicial simulada usa siempre el régimen alternante (semanas con sillones fuera de servicio y semanas con más ausencias) y las reglas sin relajar.</p>
         <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón de la misma sala y el mismo día, se ofrece como segunda opción. A esos pacientes no les cambia la fecha ni el esquema: solo el sillón y la hora.</p>
         <p><b>Toxicidad o control cancelado.</b> En una sesión futura, la pestaña <i>Toxicidad o control</i> posterga el resto del ciclo en bloque (de 1 a 5 días hábiles, unos 7 corridos), y el motor elige solo el mejor cupo: el inicio más temprano y, ante empate, el que no mueve a otros pacientes. Libera el sillón para otros pacientes, genera el aviso a farmacia y advierte si la postergación queda fuera de la tolerancia. También se puede omitir solo esa sesión.</p>
         <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario: <i>Cambiar hora</i>, <i>Editar datos</i> (duración, agudeza por cuidado y nombre), <i>Toxicidad o control</i>, <i>Reagendar</i> (el regresor recalcula la espera si el paciente aún no empieza) y <i>Cancelar</i>. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
@@ -190,7 +192,7 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611282230"></script>
-<script src="app.js?v=202611282230"></script>
+<script src="motor.js?v=202611290100"></script>
+<script src="app.js?v=202611290100"></script>
 </body>
 </html>

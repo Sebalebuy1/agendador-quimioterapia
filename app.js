@@ -1,7 +1,7 @@
 /* Interfaz del agendador: ingreso manual de pacientes y gestion de reservas sobre el motor (motor.js) y el modelo (modelo.json). */
 (function () {
   'use strict';
-  const CLAVE = 'agendador-quimio-v5';
+  const CLAVE = 'agendador-quimio-v6';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -57,24 +57,26 @@
   // ── Persistencia en el navegador ──
   function guardar() {
     try { localStorage.setItem(CLAVE, JSON.stringify({ fechaInicio: fechaInicio.toISOString(), agenda: agenda.exportar(),
-      regimen: $('cfgRegimen').value, semilla: +$('cfgSemilla').value })); } catch (e) { /* sin almacenamiento */ }
+      semilla: +$('cfgSemilla').value })); } catch (e) { /* sin almacenamiento */ }
   }
   function recuperar() {
     try {
       const j = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-      if (!j || !j.agenda.opts.salas) return false;
+      if (!j || !j.agenda.opts.salas || j.agenda.opts.mSillon == null) return false;
       agenda = Motor.Agenda.importar(datos, j.agenda); fechaInicio = new Date(j.fechaInicio); fechas.length = 0;
       $('cfgEnf1').value = j.agenda.opts.salas[0].enf; $('cfgEnf2').value = j.agenda.opts.salas[1].enf; $('cfgGamma').value = j.agenda.opts.gamma;
-      $('cfgM').value = j.agenda.opts.m; $('cfgLam').value = j.agenda.opts.lam != null ? j.agenda.opts.lam : '';
-      $('cfgRegimen').value = j.regimen; $('cfgSemilla').value = j.semilla;
+      $('cfgM').value = j.agenda.opts.mSillon; $('cfgPrioridad').value = j.agenda.opts.prioridad || 'enfermeria'; $('cfgLam').value = j.agenda.opts.lam != null ? j.agenda.opts.lam : '';
+      $('cfgSemilla').value = j.semilla;
       return true;
     } catch (e) { return false; }
   }
   function nuevaAgenda() {
     const salas = [{ n: 7, enf: Math.max(1, +$('cfgEnf1').value || 1), tens: 1 }, { n: 12, enf: Math.max(1, +$('cfgEnf2').value || 2), tens: 1 }];
-    const opts = { salas, gamma: +$('cfgGamma').value, m: +$('cfgM').value, lam: $('cfgLam').value === '' ? null : +$('cfgLam').value };
+    const opts = { salas, gamma: +$('cfgGamma').value, m: cfg.M_AGUDEZA, mSillon: +$('cfgM').value || cfg.M_AGUDEZA / cfg.SILLONES_POR_ENF,
+      prioridad: $('cfgPrioridad').value, lam: $('cfgLam').value === '' ? null : +$('cfgLam').value };
     agenda = new Motor.Agenda(datos, opts);
-    agenda.generarInicial(+$('cfgSemilla').value || 42, $('cfgRegimen').value);
+    // La agenda inicial se llena siempre con el regimen alternante y las reglas sin relajar
+    agenda.generarInicial(+$('cfgSemilla').value || 42, 'alternante');
     fechaInicio = inicioHoy(); fechas.length = 0; diaVista = 0; limpiarPropuesta(); cerrarGestion();
     guardar();
   }
@@ -130,6 +132,14 @@
       movidas.map(x => `<li>${quien(x.pid)} · ${corta(x.dia)}: ${nomSillon(x.de)} → <b>${nomSillon(x.a)}</b>, ${hora(x.bloqueAntes)} → <b>${hora(x.bloque)}</b></li>`).join('') +
       horas.map(x => `<li>${quien(x.pid)} · ${corta(x.dia)}, ${nomSillon(x.a)}: hora ${hora(x.bloqueAntes)} → <b>${hora(x.bloque)}</b></li>`).join('') +
       '</ul></div>';
+  }
+  // Relajaciones que usa la opcion A (componentes no estrictos), en palabras
+  function htmlRelaja(sol) {
+    const v = sol && sol.viol; if (!v) return '';
+    const r = [];
+    if (v.sillon > 1e-9) r.push(`usa ${Math.round(v.sillon * cfg.BLOQUE_MIN)} min de la reserva para paliativos (γ) en total`);
+    if (v.enfermeria > 0) r.push(`abre ${plural(v.enfermeria, 'sillón', 'sillones')} sobre la cobertura del personal de enfermería de la sala`);
+    return r.length ? `<div class="ref relaja">Relaja: ${r.join('; ')}.</div>` : '';
   }
   const chipsSesiones = (ag, ids) => `<div class="chips">${ids.map((id, j) => `<span title="Sesión ${j + 1}">${corta(ag.sesiones[id].dia)}</span>`).join('')}</div>`;
 
@@ -198,6 +208,7 @@
         <div><b>${nomSillon(sol.l)}</b> · espera ${plural(espera, 'día hábil', 'días hábiles')}, ${corridos(prop.a, sol.t)} corridos (plazo ${c.plazo_corridos})</div>
         ${chipsSesiones(pr.agenda, p.sesiones)}
         ${exc > 0 ? `<div class="ref">Agrega ${num(exc, 0)} punto(s) de sobrecarga al personal de enfermería en esas fechas.</div>` : ''}
+        ${htmlRelaja(sol)}
       </div>${op === 'reacomodo' ? htmlCambios(pr.cambios) : ''}
       <div class="acciones"><button class="pri" data-confirmar="${op}">Agendar esta opción</button></div>
     </div>`;
@@ -291,6 +302,7 @@
         ${chipsSesiones(pv.agenda, ids)}
         ${mismo ? '<div class="ref">Es el mismo cupo que tiene hoy: no hay uno mejor con estas condiciones.</div>' : ''}
         ${exc > 0 ? `<div class="ref">Agrega ${num(exc, 0)} punto(s) de sobrecarga de enfermería.</div>` : ''}
+        ${htmlRelaja(sol)}
       </div>${op === 'reacomodo' ? htmlCambios(pv.cambios) : ''}
       <div class="acciones"><button class="pri" data-reagendar="${op}" ${mismo ? 'disabled' : ''}>Reagendar con esta opción</button></div>
     </div>`;
@@ -575,7 +587,13 @@
       $('salaInfo' + k).textContent = `${x.n} sillones · ${x.enf} profesional${x.enf > 1 ? 'es' : ''} de enfermería y ${x.tens} TENS`;
     }
     document.querySelectorAll('.v-ratio').forEach(e => { e.textContent = agenda.opts.ratio; });
-    document.querySelectorAll('.v-m').forEach(e => { e.textContent = agenda.opts.m; });
+    const mS = agenda.opts.mSillon, mTxt = `${num(mS, 1)} (${num(mS * 7, 1)} por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2)`;
+    document.querySelectorAll('.v-m').forEach(e => { e.textContent = mTxt; });
+    $('cfgPrioridadNota').textContent = {
+      enfermeria: 'Los otros dos se relajan con penalización: se puede usar la reserva γ y sobrepasar la carga máxima. La agenda inicial simulada usa siempre el régimen alternante.',
+      sillon: 'Los otros dos se relajan con penalización: se puede abrir hasta 1 sillón extra por profesional presente y sobrepasar la carga máxima. La agenda inicial simulada usa siempre el régimen alternante.',
+      carga: 'Los otros dos se relajan con penalización: se puede usar la reserva γ y abrir hasta 1 sillón extra por profesional presente. La agenda inicial simulada usa siempre el régimen alternante.'
+    }[agenda.srv.prioridad] + ` Carga máxima: ${num(mS * 7, 1)} puntos por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2.`;
     renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep();
     posicionarPop();
   }
@@ -684,9 +702,11 @@
       setTimeout(() => { nuevaAgenda(); aviso = ''; render(); $('cargando').hidden = true; }, 30);
     };
     // La reserva gamma y la carga maxima m se aplican sin regenerar; los sillones por profesional de enfermeria, al generar
-    for (const id of ['cfgGamma', 'cfgM']) $(id).onchange = () => {
-      agenda.opts.gamma = +$('cfgGamma').value; agenda.opts.m = +$('cfgM').value;
-      agenda.srv.m = agenda.opts.m; limpiarPropuesta(); cerrarGestion(); guardar(); render();
+    for (const id of ['cfgGamma', 'cfgM', 'cfgPrioridad']) $(id).onchange = () => {
+      agenda.opts.gamma = +$('cfgGamma').value; agenda.opts.mSillon = +$('cfgM').value || agenda.opts.mSillon;
+      agenda.opts.prioridad = $('cfgPrioridad').value;
+      agenda.srv.mSillon = agenda.opts.mSillon; agenda.srv.prioridad = agenda.opts.prioridad;
+      limpiarPropuesta(); cerrarGestion(); aviso = ''; guardar(); render();
     };
     $('btnCsv').onclick = descargarCsv;
   }
@@ -695,7 +715,7 @@
   fetch('modelo.json?v=202611281900').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
-    $('cfgM').value = cfg.M_AGUDEZA;
+    $('cfgM').value = cfg.M_AGUDEZA / cfg.SILLONES_POR_ENF;
     if (!recuperar()) nuevaAgenda();
     diaVista = agenda.diaActual;
     armarFormulario(); conectar(); render();

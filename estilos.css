@@ -156,6 +156,7 @@ button:disabled { opacity: .45; cursor: default; }
 .mov { font-size: 12px; background: #FFFBEB; border: 1px solid #FCE7A6; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
 .mov ul { margin: 4px 0 0; padding-left: 16px; } .mov li { margin: 2px 0; }
 .ref { font-size: 12.5px; color: var(--mut); }
+.ref.relaja { color: #7A5200; }
 .acciones { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .acciones button { flex: 1; }
 
 /* ── Calendario del dia ── */

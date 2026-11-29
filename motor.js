@@ -46,6 +46,9 @@
       this.cfg = cfg; this.L = L; this.T = T; this.S = cfg.TURNOS.length;
       this.cap = cfg.TURNOS.map(([i, f]) => f - i);
       this.ratio = opts.ratio; this.m = opts.m; this.conAgudeza = opts.conAgudeza !== false;
+      // Con salas, la capacidad de carga se calibra por sillon atendido (mSillon): por profesional = mSillon x sus sillones.
+      // 'prioridad' = componente estricto en la asignacion manual ('sillon', 'enfermeria' o 'carga').
+      this.mSillon = opts.mSillon != null ? opts.mSillon : null; this.prioridad = opts.prioridad || 'enfermeria';
       // Salas: tamano y sillones por profesional (cobertura). Sin salas: una sola, con la razon opts.ratio.
       const salas = opts.salas && opts.salas.length ? opts.salas : [{ n: L, enf: Math.ceil(L / opts.ratio), ratio: opts.ratio }];
       this.K = salas.length; this.salas = salas;
@@ -71,7 +74,11 @@
     }
     equiposLibres(t, s, k) { return this.cubribles(t, s, k) - this.abiertos(t, s, k); }
     cargaTurno(t, s, k) { let c = 0; for (let l = 0; l < this.L; l++) if (k == null || this.salaDe[l] === k) c += this.carga[this.i(l, t, s)]; return c; }
-    capCarga(t, s, k) { return this.m * this.dot(t, s, k); }
+    capCarga(t, s, k) {
+      if (k == null) { let c = 0; for (let q = 0; q < this.K; q++) c += this.capCarga(t, s, q); return c; }
+      return (this.mSillon != null ? this.mSillon * this.ratioSala[k] : this.m) * this.dot(t, s, k);
+    }
+    mProfesional(k) { return this.mSillon != null ? this.mSillon * this.ratioSala[k || 0] : this.m; }
     cargaPorEnf(t, s, k) { return this.cargaTurno(t, s, k) / Math.max(this.dot(t, s, k), 1); }
     ocupacion(t, k) {
       let u = 0, n = 0;
@@ -124,6 +131,55 @@
       }
       return null;
     }
+    // Asignacion manual con prioridad de estrictez. Cada componente del servidor tiene una parte dura (nunca se relaja)
+    // y una parte relajable; el componente prioritario es estricto (su parte relajable tambien es dura) y los otros dos
+    // se relajan con penalizacion. Minimiza  espera + 100 atraso GES + lambda_S vS + lambda_E vE + lambda_C vC:
+    //   vS = bloques de 5 min de la reserva gamma (para paliativos) ocupados             (sillon)
+    //   vE = sillones abiertos sobre la cobertura del personal de su sala, max +1 por profesional (enfermeria)
+    //   vC = puntos de agudeza sobre la capacidad de carga de la sala y turno           (carga)
+    // Devuelve {t, l, s, costo, viol} o null.
+    mejorInicio(desde, offs, dur, gamma, kappa, turnos, d) {
+      const P = Servidor.PENAL, pri = this.prioridad, ultimo = offs[offs.length - 1], hasta = this.T - ultimo - 1;
+      const reserva = this.cap.map(c => gamma * c);
+      let mejor = null;
+      for (let t = desde; t <= hasta; t++) {
+        const espera = t - desde, atraso = d == null ? 0 : Math.max(0, t - d);
+        const base = P.espera * espera + P.atraso * atraso;
+        if (mejor && base >= mejor.costo) break;          // ninguna fecha posterior puede costar menos
+        const exc = new Array(this.K).fill(null);
+        for (let l = 0; l < this.L; l++) for (let s = 0; s < this.S; s++) {
+          if (turnos && !turnos.includes(s)) continue;
+          const k = this.salaDe[l];
+          let vS = 0, vE = 0, nuevas = 0, fact = true;
+          for (const o of offs) {
+            const u = t + o, q = this.i(l, u, s);
+            // Partes duras: sillon en servicio y con tiempo libre real
+            if (!this.disp[this.d(l, u)] || this.libre[q] < dur) { fact = false; break; }
+            const res = Math.max(0, dur + reserva[s] - this.libre[q]);
+            if (res > 1e-9) { if (pri === 'sillon') { fact = false; break; } vS += res; }
+            if (!this.abierto[q]) {
+              nuevas++;
+              const libres = this.equiposLibres(u, s, k), pres = this.dot(u, s, k);
+              // Parte dura: la sala tiene al menos un profesional; relajable: hasta 1 sillon extra por profesional
+              if (libres < 1) {
+                if (pri === 'enfermeria' || pres < 1 || libres < 1 - pres) { fact = false; break; }
+                vE++;
+              }
+            }
+          }
+          if (!fact) continue;
+          let vC = 0;
+          if (this.conAgudeza && kappa) {
+            if (!exc[k]) exc[k] = this.excesoIncremental(offs.map(o => t + o), kappa, k);
+            vC = exc[k][s];
+            if (pri === 'carga' && vC > 1e-9) continue;
+          }
+          const costo = base + P.sillon * vS + P.enfermeria * vE + P.carga * vC + P.apertura * nuevas;
+          if (!mejor || costo < mejor.costo - 1e-9) mejor = { t, l, s, costo, espera, atraso, viol: { sillon: vS, enfermeria: vE, carga: vC } };
+        }
+      }
+      return mejor;
+    }
     reservar(t, l, s, offs, dur, kappa) {
       for (const o of offs) {
         const q = this.i(l, t + o, s);
@@ -162,6 +218,9 @@
     }
   }
 
+  // Pesos de la asignacion manual, en dias habiles de espera equivalentes (supuestos de la tesis; ver ayuda)
+  Servidor.PENAL = { espera: 1, atraso: 100, sillon: 0.2, enfermeria: 3, carga: 0.5, apertura: 0.01 };
+
   // ── Regresor XGBoost exportado ──────────────────────────────────────────────────────────────
   function predecir(modelo, x) {
     let tot = modelo.base;
@@ -184,7 +243,8 @@
       const tam = Object.keys(datos.modelos).map(Number).sort((a, b) => a - b);
       this.Lmodelo = tam.includes(this.L) ? this.L : tam.filter(n => n <= this.L).pop() || tam[0];
       this.modelo = datos.modelos[String(this.Lmodelo)];
-      this.srv = new Servidor(this.cfg, this.L, this.T, { ratio: opts.ratio, m: opts.m, salas: opts.salas });
+      if (opts.salas && opts.mSillon == null) opts.mSillon = this.cfg.M_AGUDEZA / this.cfg.SILLONES_POR_ENF;
+      this.srv = new Servidor(this.cfg, this.L, this.T, { ratio: opts.ratio, m: opts.m, salas: opts.salas, mSillon: opts.mSillon, prioridad: opts.prioridad });
       this.pacientes = []; this.sesiones = []; this.orden = new Map(); this.diaActual = 0; this.contador = 0;
     }
     get cat() { return this.cfg.CATEGORIAS; }
@@ -257,7 +317,7 @@
     generarInicial(semilla, regimen) {
       const cfg = this.cfg, rng = crearRng(semilla), L = this.L, S = this.srv.S;
       const largo = cfg.MAX_DIAS_CALENT + this.T + cfg.VENTANA + cfg.MAX_SPAN;
-      const w = new Servidor(cfg, L, largo, { ratio: this.opts.ratio, m: this.opts.m, salas: this.opts.salas });
+      const w = new Servidor(cfg, L, largo, { ratio: this.opts.ratio, m: this.opts.m, salas: this.opts.salas, mSillon: this.opts.mSillon });
       const nominalBase = Math.ceil(L / (this.opts.ratio || 1)), K = w.K;
       for (let t = 0; t < largo; t++) {
         const nombre = regimen === 'alternante' ? (Math.floor(t / 5) % 2 === 0 ? 'sillon_limitante' : 'enfermeria_limitante') : regimen;
@@ -333,7 +393,7 @@
         desde = Math.max(a + wbar, r);
       }
       const base = { cat, prot, dur, kc, kappa, expo: this.expo(prot), a, r, d, urgente, w, wbar, wbarModelo, desde, gamma, limVentana };
-      const estandar = this.srv.primerDiaElegible(desde, offs, dur, gamma, 0, kappa, turnos);
+      const estandar = this.srv.mejorInicio(desde, offs, dur, gamma, kappa, turnos, d);
       const gr = this.srv.primerDiaElegible(this.inicioGreedy(cat, a, r), offs, dur, gamma, 0, kappa, turnos);
       const limite = estandar ? estandar.t - 1 : Math.min(desde + 60, this.T - offs[offs.length - 1] - 1);
       const reacomodo = this.buscarReacomodo(desde, limite, offs, dur, kappa, gamma, turnos);
@@ -351,6 +411,7 @@
           const plan = this.planReacomodo(t, l, s, offs, dur, gamma);
           if (!plan) continue;
           const exc = srv.conAgudeza && kappa ? srv.excesoIncremental(offs.map(o => t + o), kappa, srv.salaDe[l])[s] : 0;
+          if (srv.prioridad === 'carga' && exc > 1e-9) continue;
           const costo = plan.movidas.length * 100 + exc * 1000 + plan.aperturas;
           if (!mejor || costo < mejor.costo) mejor = { t, l, s, costo, ...plan };
         }
@@ -573,7 +634,7 @@
         desde = Math.max(desde, noAntes);
         greedy = copia.srv.primerDiaElegible(Math.max(this.inicioGreedy(cat, a, r), noAntes), rel, dur, gamma, 0, kappa, turnos);
       } else desde = noAntes;
-      const estandar = copia.srv.primerDiaElegible(desde, rel, dur, gamma, 0, kappa, turnos);
+      const estandar = copia.srv.mejorInicio(desde, rel, dur, gamma, kappa, turnos, completo ? p.d : null);
       const limite = estandar ? estandar.t - 1 : Math.min(desde + 60, this.T - rel[rel.length - 1] - 1);
       const reacomodo = copia.buscarReacomodo(desde, limite, rel, dur, kappa, gamma, turnos);
       return { sid, pid: p.pid, k, rel, dur, kappa, cat, urgente, completo, original: ses.dia, origL: ses.l, origS: ses.s,
