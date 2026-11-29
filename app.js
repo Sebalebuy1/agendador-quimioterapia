@@ -148,7 +148,30 @@
     opcionSel = prop.reacomodo ? 'reacomodo' : prop.estandar ? 'estandar' : null;
     aviso = '';
     if (opcionSel) { diaVista = prop[opcionSel].t; verSala(prop[opcionSel].l); }
-    render();
+    $('cajaIngreso').open = false; $('popProp').classList.remove('min'); $('popMin').textContent = '–';
+    render(); enfocarPropuesta();
+  }
+  // Lleva la vista a la sesion propuesta (centrada) y acopla la ventana flotante al lado opuesto
+  function enfocarPropuesta() {
+    const el = document.querySelector('#calendario .ses.nueva');
+    if (!el) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const cs = document.querySelector('.cal-scroll');
+    if (cs.scrollWidth > cs.clientWidth) {
+      const r = el.getBoundingClientRect(), rc = cs.getBoundingClientRect();
+      cs.scrollTo({ left: cs.scrollLeft + r.left - rc.left - (rc.width - r.width) / 2, behavior: 'smooth' });
+    }
+    const movil = window.matchMedia('(max-width: 700px)').matches, r = el.getBoundingClientRect();
+    const meta = movil ? window.innerHeight * 0.24 : window.innerHeight * 0.42;   // en movil la ventana ocupa la parte baja
+    window.scrollTo({ top: Math.max(0, window.scrollY + r.top + r.height / 2 - meta), behavior: 'smooth' });
+    posicionarPop();
+  }
+  function posicionarPop() {
+    const pop = $('popProp'), el = document.querySelector('#calendario .ses.nueva');
+    if (pop.hidden || !el) return;
+    const cal = $('calendario').getBoundingClientRect(), r = el.getBoundingClientRect();
+    const izq = (r.left + r.right) / 2 > (Math.max(cal.left, 0) + Math.min(cal.right, window.innerWidth)) / 2;
+    pop.style.left = izq ? Math.max(cal.left, 16) + 'px' : 'auto';
+    pop.style.right = izq ? 'auto' : '16px';
   }
   function limpiarPropuesta() { prop = null; previas = {}; opcionSel = null; }
   function confirmar(op) {
@@ -180,6 +203,9 @@
     </div>`;
   }
   function renderPropuesta() {
+    const pop = $('popProp');
+    pop.hidden = !prop && !aviso;
+    $('popTit').textContent = prop ? `Propuesta de agenda · ${tipoNom(prop.cat)}` : 'Agenda actualizada';
     if (!prop) { $('propuesta').innerHTML = aviso; return; }
     const c = catCfg(prop.cat), proto = cfg.PROTOCOLOS[prop.prot];
     const resumen = prop.urgente
@@ -557,6 +583,7 @@
     document.querySelectorAll('.v-ratio').forEach(e => { e.textContent = agenda.opts.ratio; });
     document.querySelectorAll('.v-m').forEach(e => { e.textContent = agenda.opts.m; });
     renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep();
+    posicionarPop();
   }
 
   function descargarCsv() {
@@ -622,8 +649,12 @@
       if (conf) { confirmar(conf.dataset.confirmar); return; }
       if (e.target.id === 'btnCancelar') { limpiarPropuesta(); aviso = ''; render(); return; }
       const card = e.target.closest('.opcion');
-      if (card && card.dataset.op !== opcionSel) { opcionSel = card.dataset.op; diaVista = prop[opcionSel].t; verSala(prop[opcionSel].l); render(); }
+      if (card && card.dataset.op !== opcionSel) { opcionSel = card.dataset.op; diaVista = prop[opcionSel].t; verSala(prop[opcionSel].l); render(); enfocarPropuesta(); }
     };
+    $('popCerrar').onclick = e => { e.stopPropagation(); limpiarPropuesta(); aviso = ''; render(); };
+    $('popMin').onclick = e => { e.stopPropagation(); const m = $('popProp').classList.toggle('min'); $('popMin').textContent = m ? '+' : '–'; $('popMin').title = m ? 'Mostrar' : 'Minimizar'; };
+    document.querySelector('#popProp .pop-cab').onclick = () => { if ($('popProp').classList.contains('min')) $('popMin').click(); };
+    window.addEventListener('resize', posicionarPop);
     $('cajaGestion').onclick = eventosGestion;
     $('cajaGestion').onchange = e => {
       if (e.target.id === 'gHora') { gestion.horaSel = +e.target.value; previsualizarHora(); render(); }

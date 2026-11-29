@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202611281900">
+<link rel="stylesheet" href="estilos.css?v=202611282000">
 </head>
 <body>
 <div class="app" id="app">
@@ -106,7 +106,6 @@
         </div>
         <button type="submit" class="pri ancho">Calcular propuesta de agenda</button>
       </form>
-      <div id="propuesta"></div>
       </div>
     </details>
     <section class="caja gestion" id="cajaGestion" hidden></section>
@@ -128,6 +127,11 @@
       <div class="cal-scroll"><div class="calendario" id="calendario"></div></div>
       <div class="leyenda" id="leyenda"></div>
       <p class="nota aviso-turnos">El personal de enfermería trabaja de todas maneras en turnos AM (08:00–12:00) y PM (12:00–16:00). El motor los usa para asignar cada sesión dentro de un turno, según el personal presente y su carga; por eso una sesión no cruza las 12:00. El paciente no elige turno.</p>
+      <aside class="pop-prop" id="popProp" hidden aria-live="polite" aria-label="Propuesta de agenda">
+        <div class="pop-cab"><b id="popTit">Propuesta de agenda</b>
+          <span class="pop-btns"><button type="button" class="ico" id="popMin" title="Minimizar" aria-label="Minimizar">–</button><button type="button" class="ico" id="popCerrar" title="Cerrar" aria-label="Cerrar">×</button></span></div>
+        <div class="pop-cuerpo" id="propuesta"></div>
+      </aside>
     </section>
 
         </div>
@@ -186,7 +190,7 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611281900"></script>
-<script src="app.js?v=202611281900"></script>
+<script src="motor.js?v=202611282000"></script>
+<script src="app.js?v=202611282000"></script>
 </body>
 </html>
