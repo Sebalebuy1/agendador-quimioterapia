@@ -590,10 +590,10 @@
     const mS = agenda.opts.mSillon, mTxt = `${num(mS, 1)} (${num(mS * 7, 1)} por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2)`;
     document.querySelectorAll('.v-m').forEach(e => { e.textContent = mTxt; });
     $('cfgPrioridadNota').textContent = {
-      enfermeria: 'Los otros dos se relajan con penalización: se puede usar la reserva γ y sobrepasar la carga máxima. La agenda inicial simulada usa siempre el régimen alternante.',
-      sillon: 'Los otros dos se relajan con penalización: se puede abrir hasta 1 sillón extra por profesional presente y sobrepasar la carga máxima. La agenda inicial simulada usa siempre el régimen alternante.',
-      carga: 'Los otros dos se relajan con penalización: se puede usar la reserva γ y abrir hasta 1 sillón extra por profesional presente. La agenda inicial simulada usa siempre el régimen alternante.'
-    }[agenda.srv.prioridad] + ` Carga máxima: ${num(mS * 7, 1)} puntos por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2.`;
+      enfermeria: 'Nunca se usa un sillón que el personal de su sala no alcanza a atender. Si conviene, se puede usar parte del espacio reservado para paliativos o cargar más al personal, con penalización.',
+      sillon: 'Nunca se usa el espacio reservado para pacientes paliativos. Si conviene, se puede abrir 1 sillón extra por profesional o cargar más al personal, con penalización.',
+      carga: 'Nunca se carga al personal por sobre su máximo de agudeza. Si conviene, se puede usar parte del espacio reservado para paliativos o abrir 1 sillón extra por profesional, con penalización.'
+    }[agenda.srv.prioridad] + ` La agenda inicial simulada no se ve afectada. Carga máxima: ${num(mS * 7, 1)} puntos por profesional en la sala 1 y ${num(mS * 6, 1)} en la sala 2.`;
     renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep();
     posicionarPop();
   }

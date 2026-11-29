@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202611290100">
+<link rel="stylesheet" href="estilos.css?v=202611290200">
 </head>
 <body>
 <div class="app" id="app">
@@ -59,11 +59,11 @@
           <label>Profesionales de enfermería en la sala 2
             <input id="cfgEnf2" type="number" min="1" max="12" value="2"></label>
         </div>
-        <label>Componente más estricto al asignar
+        <label>Qué proteger siempre al agendar
           <select id="cfgPrioridad">
-            <option value="enfermeria">Enfermería: nunca sobrepasar la cobertura del personal</option>
-            <option value="sillon">Sillón: nunca usar la reserva para paliativos</option>
-            <option value="carga">Carga: nunca sobrepasar la carga máxima de agudeza</option>
+            <option value="enfermeria">Personal suficiente por sillón</option>
+            <option value="sillon">Cupos reservados para paliativos</option>
+            <option value="carga">Carga de trabajo de enfermería</option>
           </select></label>
         <p class="nota" id="cfgPrioridadNota"></p>
         <div class="dos">
@@ -192,7 +192,7 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202611290100"></script>
-<script src="app.js?v=202611290100"></script>
+<script src="motor.js?v=202611290200"></script>
+<script src="app.js?v=202611290200"></script>
 </body>
 </html>
