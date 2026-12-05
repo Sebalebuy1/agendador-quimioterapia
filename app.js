@@ -710,6 +710,58 @@
     };
   }
 
+
+  // ── Paneles flotantes movibles y minimizables (pantallas anchas): para ver la vista previa del calendario detras ──
+  const ASA_HTML = '<div class="asa" data-asa title="Arrastra para mover el panel"><span class="asa-txt">⠿ Arrastra para mover</span><span class="asa-btns"><button type="button" class="asa-min" title="Minimizar">–</button><button type="button" class="asa-rest" title="Volver a su lugar">↺</button></span></div>';
+  let posPaneles = {};
+  try { posPaneles = JSON.parse(localStorage.getItem(CLAVE + '-paneles') || '{}'); } catch (e) { posPaneles = {}; }
+  function guardarPaneles() { try { localStorage.setItem(CLAVE + '-paneles', JSON.stringify(posPaneles)); } catch (e) { /* sin almacenamiento */ } }
+  function aplicarPanel(el) {
+    const st = posPaneles[el.dataset.movible] || {};
+    el.style.transform = st.dx || st.dy ? `translate(${st.dx || 0}px, ${st.dy || 0}px)` : '';
+    el.classList.toggle('min', !!st.min);
+    const b = el.querySelector(':scope > .asa .asa-min'); if (b) { b.textContent = st.min ? '+' : '–'; b.title = st.min ? 'Mostrar' : 'Minimizar'; }
+  }
+  function prepararPaneles() {
+    const g = $('cajaGestion');
+    if (!g.hidden && !g.querySelector(':scope > .asa')) g.insertAdjacentHTML('afterbegin', ASA_HTML);
+    document.querySelectorAll('[data-movible]').forEach(aplicarPanel);
+  }
+  function conectarPaneles() {
+    document.addEventListener('click', e => {
+      const asa = e.target.closest('[data-asa]'); if (!asa) return;
+      const el = asa.closest('[data-movible]'), id = el.dataset.movible, st = posPaneles[id] = posPaneles[id] || {};
+      if (e.target.closest('.asa-min')) { st.min = !st.min; e.stopPropagation(); }
+      else if (e.target.closest('.asa-rest')) { posPaneles[id] = {}; e.stopPropagation(); }
+      else return;
+      guardarPaneles(); aplicarPanel(el);
+    });
+    document.addEventListener('pointerdown', e => {
+      const asa = e.target.closest('[data-asa]');
+      if (!asa || e.target.closest('button') || window.matchMedia('(max-width: 980px)').matches) return;
+      const el = asa.closest('[data-movible]'), id = el.dataset.movible, st = posPaneles[id] = posPaneles[id] || {};
+      const x0 = e.clientX, y0 = e.clientY, dx0 = st.dx || 0, dy0 = st.dy || 0, r0 = el.getBoundingClientRect();
+      e.preventDefault(); asa.setPointerCapture(e.pointerId); el.classList.add('moviendo');
+      const mover = ev => {
+        // Que siempre quede a la vista al menos el asa del panel
+        let dx = dx0 + ev.clientX - x0, dy = dy0 + ev.clientY - y0;
+        const izq = r0.left + (dx - dx0), arr = r0.top + (dy - dy0);
+        if (izq < 8 - r0.width + 80) dx += 8 - r0.width + 80 - izq;
+        if (izq > window.innerWidth - 80) dx -= izq - (window.innerWidth - 80);
+        if (arr < 56) dy += 56 - arr;
+        if (arr > window.innerHeight - 40) dy -= arr - (window.innerHeight - 40);
+        st.dx = Math.round(dx); st.dy = Math.round(dy); el.style.transform = `translate(${st.dx}px, ${st.dy}px)`;
+      };
+      const soltar = () => { asa.removeEventListener('pointermove', mover); asa.removeEventListener('pointerup', soltar); asa.removeEventListener('pointercancel', soltar);
+        el.classList.remove('moviendo'); guardarPaneles(); };
+      asa.addEventListener('pointermove', mover); asa.addEventListener('pointerup', soltar); asa.addEventListener('pointercancel', soltar);
+    });
+    // Doble clic en el asa: vuelve a su lugar
+    document.addEventListener('dblclick', e => {
+      const asa = e.target.closest('[data-asa]'); if (!asa || e.target.closest('button')) return;
+      const el = asa.closest('[data-movible]'); posPaneles[el.dataset.movible] = {}; guardarPaneles(); aplicarPanel(el);
+    });
+  }
   function render() {
     $('hoyFecha').textContent = larga(agenda.diaActual);
     const met = datos.metricas[String(agenda.Lmodelo)];
@@ -730,7 +782,7 @@
       carga: 'Nunca se supera el límite de exposición del personal (ICC). Si conviene, se puede usar parte del espacio reservado para paliativos o abrir 1 sillón extra por profesional, con penalización.'
     }[agenda.srv.prioridad] + ` La agenda inicial simulada no se ve afectada. Límite de exposición: ${num(lim, 0)} administraciones de citostáticos por profesional y turno (ICC ${num(icc)} × 4 h efectivas).`;
     renderGestion(); renderPropuesta(); renderCalendario(); renderFranja(); renderIcc(); renderTabla(); actualizarPrep(); actualizarExpo();
-    posicionarPop(); renderLayout();
+    posicionarPop(); renderLayout(); prepararPaneles();
   }
 
   function descargarCsv() {
@@ -790,7 +842,7 @@
 
   // ── Eventos ──
   function conectar() {
-    conectarNavegacion(); conectarLayout();
+    conectarNavegacion(); conectarLayout(); conectarPaneles();
     $('formIngreso').onsubmit = calcular;
     $('propuesta').onclick = e => {
       const conf = e.target.closest('[data-confirmar]');

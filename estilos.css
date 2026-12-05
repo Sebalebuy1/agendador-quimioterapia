@@ -357,3 +357,20 @@ label { min-width: 0; }
 }
 
 .alerta-txt { color: #B4232F; }
+
+/* ── Paneles flotantes movibles ── */
+.asa { display: none; }
+@media (min-width: 981px) {
+  .asa { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 10px; padding: 4px 6px 4px 10px;
+    background: var(--panel); border: 1px solid var(--linea2); border-radius: 8px; cursor: grab; user-select: none; touch-action: none; }
+  .asa-txt { font-size: 11.5px; color: var(--mut); letter-spacing: .01em; }
+  .asa-btns { display: flex; gap: 2px; }
+  .asa-btns button { width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--mut); font-size: 15px; line-height: 1; cursor: pointer; }
+  .asa-btns button:hover { background: #E5E7EB; color: var(--tinta); }
+  [data-movible].moviendo { transition: none; opacity: .92; box-shadow: 0 24px 60px rgba(17,24,39,.25); }
+  [data-movible].moviendo .asa { cursor: grabbing; }
+  [data-movible].min { max-height: none; overflow: visible; padding-bottom: 8px; }
+  [data-movible].min > :not(.asa) { display: none !important; }
+  [data-movible].min > .asa { margin-bottom: 0; }
+}
+@media (max-width: 980px) { [data-movible] { transform: none !important; } [data-movible].min > :not(.asa) { display: revert; } }
