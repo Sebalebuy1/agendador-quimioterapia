@@ -355,3 +355,5 @@ label { min-width: 0; }
   .pasillo { flex-direction: column; align-items: stretch; } .puerta { display: none; }
   .plano { padding: 26px 8px 10px; }
 }
+
+.alerta-txt { color: #B4232F; }

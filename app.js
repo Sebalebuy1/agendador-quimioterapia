@@ -1,7 +1,7 @@
 /* Interfaz del agendador: ingreso manual de pacientes y gestion de reservas sobre el motor (motor.js) y el modelo (modelo.json). */
 (function () {
   'use strict';
-  const CLAVE = 'agendador-quimio-v7';
+  const CLAVE = 'agendador-quimio-v8';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -62,7 +62,7 @@
   function recuperar() {
     try {
       const j = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-      if (!j || !j.agenda.opts.salas || !j.agenda.opts.exposicion) return false;
+      if (!j || !j.agenda.opts.salas || !j.agenda.opts.exposicion || !j.agenda.opts.durEsquema) return false;
       agenda = Motor.Agenda.importar(datos, j.agenda); fechaInicio = new Date(j.fechaInicio); fechas.length = 0;
       $('cfgEnf1').value = j.agenda.opts.salas[0].enf; $('cfgEnf2').value = j.agenda.opts.salas[1].enf; $('cfgGamma').value = j.agenda.opts.gamma;
       $('cfgM').value = j.agenda.opts.iccMax; $('cfgPrioridad').value = j.agenda.opts.prioridad || 'enfermeria'; $('cfgLam').value = j.agenda.opts.lam != null ? j.agenda.opts.lam : '';
@@ -72,7 +72,7 @@
   }
   function nuevaAgenda() {
     const salas = [{ n: 7, enf: Math.max(1, +$('cfgEnf1').value || 1), tens: 1 }, { n: 12, enf: Math.max(1, +$('cfgEnf2').value || 2), tens: 1 }];
-    const opts = { salas, gamma: +$('cfgGamma').value, m: cfg.M_AGUDEZA, exposicion: true, iccMax: +$('cfgM').value || cfg.ICC_NIVELES[2],
+    const opts = { salas, gamma: +$('cfgGamma').value, m: cfg.M_AGUDEZA, exposicion: true, iccMax: +$('cfgM').value || cfg.ICC_NIVELES[2], durEsquema: durEsquemas(),
       prioridad: $('cfgPrioridad').value, lam: $('cfgLam').value === '' ? null : +$('cfgLam').value };
     agenda = new Motor.Agenda(datos, opts);
     // La agenda inicial se llena siempre con el regimen alternante y las reglas sin relajar
@@ -89,24 +89,40 @@
              `<span>${x.grupo}${x.urgente ? ' · no espera' : ''} · plazo GES ${x.plazo_corridos} días</span></button>`;
     }).join('');
     $('inCat').onclick = e => { const b = e.target.closest('.cat'); if (b) { form.cat = +b.dataset.c; actualizarFormulario(true); } };
-    $('inDur').oninput = () => { $('inDurTxt').textContent = `${$('inDur').value} min`; };
+    $('inDur').oninput = actualizarDurNota;
     $('inPrep').oninput = actualizarPrep;
-    $('inProt').onchange = actualizarExpo;
+    $('inProt').onchange = () => { aplicarDuracionEsquema(); actualizarExpo(); };
     actualizarFormulario(true);
   }
   function opcionesProtocolo(cat) {
     const probs = cfg.PROT_PROBS[cat];
     const hab = cfg.PROTOCOLOS.map((p, k) => k).filter(k => probs[k] > 0).sort((a, b) => probs[b] - probs[a]);
     const otros = cfg.PROTOCOLOS.map((p, k) => k).filter(k => probs[k] === 0);
-    const op = k => { const p = cfg.PROTOCOLOS[k]; return `<option value="${k}">${esc(p.nombre)} · ${esc(p.esquema)} (${p.offsets.length} sesiones en 12 semanas) — ${esc(p.uso)} · exposición ${p.expo}</option>`; };
+    const op = k => { const p = cfg.PROTOCOLOS[k]; return `<option value="${k}">${esc(p.nombre)} · ${esc(p.esquema)} (${p.offsets.length} sesiones en 12 semanas) — ${esc(p.uso)} · ~${durStd(p.nombre).min} min</option>`; };
     return `<optgroup label="Habituales en ${esc(tipoNom(cat).toLowerCase())}">${hab.map(op).join('')}</optgroup><optgroup label="Otros protocolos">${otros.map(op).join('')}</optgroup>`;
   }
   function actualizarFormulario(reiniciarPrep) {
     [...$('inCat').children].forEach(b => b.classList.toggle('on', +b.dataset.c === form.cat));
     $('inProt').innerHTML = opcionesProtocolo(form.cat);
     if (reiniciarPrep) $('inPrep').value = catCfg(form.cat).listo[0];
-    $('inDurTxt').textContent = `${$('inDur').value} min`;
+    aplicarDuracionEsquema();
     actualizarPrep(); actualizarExpo();
+  }
+  // Duracion estandar en sillon del esquema (protocolos BC Cancer, ver drogas.js); se puede ajustar al paciente
+  const durStd = nombre => window.DROGAS.DURACIONES[nombre];
+  const durEsquemas = () => cfg.PROTOCOLOS.map(p => Math.ceil(Math.min(durStd(p.nombre).min, 235) / cfg.BLOQUE_MIN));
+  function aplicarDuracionEsquema() {
+    const p = cfg.PROTOCOLOS[+$('inProt').value], d = durStd(p.nombre);
+    $('inDur').value = Math.min(d.min, 235); actualizarDurNota();
+  }
+  function actualizarDurNota() {
+    const p = cfg.PROTOCOLOS[+$('inProt').value], d = durStd(p.nombre), v = +$('inDur').value;
+    $('inDurTxt').textContent = `${v} min`;
+    $('inDurNota').innerHTML = `Estándar del esquema: <b>${d.min} min</b> = ${d.partes.map(x => `${esc(x[0])} ${x[2]} min`).join(' + ')} + 15 min de instalación y premedicación ` +
+      `(<a href="${d.url}" target="_blank" rel="noopener">protocolo BC Cancer ${d.protocolo}</a>, ${d.fecha}).` +
+      (d.nota ? ` ${esc(d.nota)}` : '') +
+      (!d.cabe ? ` <b class="alerta-txt">No cabe en un turno de 4 h: el modelo lo limita a 235 min.</b>` : '') +
+      (v !== Math.min(d.min, 235) ? ` <b>Ajustado para este paciente: ${v} min.</b>` : '');
   }
   // Exposicion del personal: administraciones de citostaticos (drogas de la Tabla 1 de NIOSH por vena) de cada sesion
   function actualizarExpo() {
@@ -337,7 +353,7 @@
     } else if (gestion.tab === 'datos') {
       h += `${p.previo ? '' : `<label>Nombre <input id="gNombre" type="text" maxlength="40" value="${esc(p.nombre)}"></label>`}
         <div class="rango"><label for="gDur">Duración de la sesión <b id="gDurTxt">${ses.dur * cfg.BLOQUE_MIN} min</b></label>
-          <input id="gDur" type="range" min="35" max="235" step="5" value="${ses.dur * cfg.BLOQUE_MIN}"></div>
+          <input id="gDur" type="range" min="20" max="235" step="5" value="${ses.dur * cfg.BLOQUE_MIN}"></div>
         ${restantes.length > 1 ? `<label class="chk"><input type="checkbox" id="gTodas"> Aplicar también a ${restantes.length === 2 ? 'su sesión siguiente' : `sus ${restantes.length - 1} sesiones siguientes`}</label>`
                                : '<input type="checkbox" id="gTodas" hidden disabled><p class="nota">Es su última sesión agendada.</p>'}
         <p class="nota">La exposición del personal la fija el esquema: ${plural(ses.kappa, 'administración', 'administraciones')} de citostáticos por sesión. Una duración mayor solo se acepta si cabe en el sillón y turno de cada sesión; si no cabe, usa Cambiar hora o Reagendar.</p>

@@ -45,5 +45,47 @@
     'Trastuzumab':             { iv: ['trastuzumab'] },
     'Pembrolizumab':           { iv: ['pembrolizumab'] },
   };
-  window.DROGAS = { FUENTES, DROGAS, ESQUEMAS };
+
+  // Tiempo estandar en sillon por esquema (minutos) = suma de los tiempos de administracion del protocolo BC Cancer
+  // (extremo superior de cada rango; IV push = 5 min) + 15 min de instalacion y premedicacion (supuesto de la tesis,
+  // el mismo de Karakaya et al.). 'cabe' = false si supera un turno de 4 h (240 min): el modelo la limita a 235 min.
+  const P = 'https://www.bccancer.bc.ca/chemotherapy-protocols-site/Documents/';
+  const DURACIONES = {
+    'R-CHOP': { min: 185, protocolo: 'LYCHOPR', fecha: 'rev. 1-ago-2026', url: P + 'Lymphoma-Myeloma/LYCHOPR_Protocol.pdf',
+      partes: [['Doxorrubicina', 'IV push', 5], ['Vincristina', 'IV en 25–50 mL NS en 15 min', 15], ['Ciclofosfamida', 'IV en 100–250 mL NS en 20–60 min', 60],
+               ['Rituximab', 'IV en 90 min (ciclos siguientes)', 90]],
+      nota: 'La primera dosis de rituximab parte a 50 mg/h y puede tardar hasta 8 h: el ciclo 1 no cabe en un turno.' },
+    'ABVD': { min: 170, protocolo: 'LYABVD', fecha: 'rev. 1-ago-2026', url: P + 'Lymphoma-Myeloma/LYABVD_Protocol.pdf',
+      partes: [['Doxorrubicina', 'IV push', 5], ['Vinblastina', 'IV en 50 mL NS en 15 min', 15], ['Bleomicina', 'IV en 50 mL NS en 15 min', 15],
+               ['Dacarbazina', 'IV en 500 mL NS en 1 a 2 h', 120]], nota: '' },
+    'BEP': { min: 255, protocolo: 'GUBEP', fecha: 'rev. 1-feb-2026', url: P + 'Genitourinary/GUBEP_Protocol.pdf',
+      partes: [['Prehidratación', '1000 mL NS en 60 min', 60], ['Etopósido', 'IV en 250–1000 mL NS en 45–90 min', 90], ['Cisplatino', 'IV en 100 mL NS en 30 min', 30],
+               ['Poshidratación', '500 mL NS en 30–60 min', 60]],
+      nota: 'Los días con bleomicina (10 min) e hidrocortisona suman 15 min más. Supera un turno de 4 h.' },
+    'AC': { min: 80, protocolo: 'BRAJAC', fecha: 'rev. 1-jun-2026', url: P + 'Breast/BRAJAC_Protocol.pdf',
+      partes: [['Doxorrubicina', 'IV push', 5], ['Ciclofosfamida', 'IV en 100–250 mL NS en 20–60 min', 60]], nota: '' },
+    'Paclitaxel semanal': { min: 75, protocolo: 'BRAJACTW', fecha: 'rev. 1-may-2025', url: P + 'Breast/BRAJACTW_Protocol.pdf',
+      partes: [['Paclitaxel', 'IV en 100–500 mL NS en 1 h', 60]],
+      nota: 'La premedicación (difenhidramina y famotidina, 30 min antes) cabe en los 15 min de instalación solo si se da en paralelo.' },
+    'FOLFOX': { min: 140, protocolo: 'GIAJFFOX', fecha: 'rev. 1-may-2026', url: P + 'Gastrointestinal/GIAJFFOX_Protocol.pdf',
+      partes: [['Oxaliplatino + leucovorina', 'IV en D5W en 2 h, a la vez por Y', 120], ['Fluorouracilo', 'IV push', 5]],
+      nota: 'El fluorouracilo continuo de 46 h va en infusor a domicilio: no ocupa sillón.' },
+    'CAPOX': { min: 135, protocolo: 'GIAJCAPOX', fecha: 'rev. 1-may-2026', url: P + 'Gastrointestinal/GIAJCAPOX_Protocol.pdf',
+      partes: [['Oxaliplatino', 'IV en 250–500 mL D5W en 2 h', 120]], nota: 'La capecitabina es oral, en casa (días 1 a 14).' },
+    'Carboplatino-paclitaxel': { min: 225, protocolo: 'LUAVPC', fecha: 'rev. 1-ago-2025', url: P + 'Lung/LUAVPC_Protocol.pdf',
+      partes: [['Paclitaxel', 'IV en 250–500 mL NS en 3 h', 180], ['Carboplatino', 'IV en 100–250 mL NS en 30 min', 30]],
+      nota: 'La dexametasona va 45 min antes del paclitaxel: si se da en el sillón, la sesión llega a 255 min.' },
+    'Gemcitabina-cisplatino': { min: 165, protocolo: 'LUAVPG', fecha: 'rev. 1-nov-2026', url: P + 'Lung/LUAVPG_Protocol.pdf',
+      partes: [['Prehidratación', '1000 mL NS en 60 min', 60], ['Cisplatino', 'IV en 500 mL NS en 60 min (día 1)', 60], ['Gemcitabina', 'IV en 250 mL D5W en 30 min', 30]],
+      nota: 'El día 8 solo lleva gemcitabina (45 min); el modelo usa la duración del día 1 en ambas sesiones.' },
+    'Cisplatino semanal': { min: 75, protocolo: 'GOCXCRT', fecha: 'rev. 1-ago-2026', url: P + 'Gynecology/GOCXCRT_Protocol.pdf',
+      partes: [['Cisplatino', 'IV en 500 mL NS en 60 min', 60]], nota: 'Con la prehidratación opcional (1000 mL en 2 h) llega a 195 min.' },
+    'Trastuzumab': { min: 75, protocolo: 'BRAVTR', fecha: 'rev. 1-dic-2026', url: P + 'Breast/BRAVTR_Protocol.pdf',
+      partes: [['Trastuzumab', 'IV en 250 mL NS en 30 min (dosis siguientes)', 30], ['Observación', '30 min después de la infusión', 30]],
+      nota: 'La primera dosis va en 90 min con 1 h de observación (165 min) y la segunda en 60 min con 30 min (105 min).' },
+    'Pembrolizumab': { min: 25, protocolo: 'LUAVPMB', fecha: 'rev. 1-nov-2026', url: P + 'Lung/LUAVPMB_Protocol.pdf',
+      partes: [['Pembrolizumab', 'IV en 50 mL NS en 10 min', 10]], nota: '' },
+  };
+  for (const d of Object.values(DURACIONES)) d.cabe = d.min <= 235;
+  window.DROGAS = { FUENTES, DROGAS, ESQUEMAS, DURACIONES, MIN_INSTALACION: 15 };
 })();

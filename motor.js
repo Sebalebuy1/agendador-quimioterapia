@@ -346,7 +346,8 @@
         for (let j = 0; j < n; j++) {
           const cat = rng.elegir(cats, mezcla), c = this.cat[cfg.CAT_ORDER[cat]];
           const prot = rng.elegir(cfg.PROTOCOLOS.map((_, k) => k), cfg.PROT_PROBS[cat]);
-          const dur = rng.elegir(cfg.DUR_BLOQUES, cfg.DUR_PROBS);
+          // Duracion: la estandar del esquema (protocolos BC Cancer) si la interfaz la entrega; si no, el sorteo de Karakaya et al.
+          const durSorteo = rng.elegir(cfg.DUR_BLOQUES, cfg.DUR_PROBS), dur = this.opts.durEsquema ? this.opts.durEsquema[prot] : durSorteo;
           const r = dia + rng.entero(c.listo[0], c.listo[1]);
           const kc = rng.elegir(cfg.AGUDEZA_VALORES, cfg.AGUDEZA_PROBS), kappa = this.agudeza(kc, prot);
           const offs = this.offs(prot);
