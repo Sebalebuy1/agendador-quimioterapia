@@ -901,7 +901,7 @@
   }
 
   // ── Inicio ──
-  fetch('modelo.json?v=202611281900').then(r => r.json()).then(j => {
+  fetch('modelo.json?v=202612151200').then(r => r.json()).then(j => {
     datos = j; cfg = j.config;
     COLORES = Object.fromEntries(cfg.CAT_ORDER.map(k => [k, cfg.CATEGORIAS[k].color]));
     $('cfgM').value = cfg.ICC_NIVELES[2];

@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202612141200">
+<link rel="stylesheet" href="estilos.css?v=202612151200">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -217,9 +217,9 @@
           <h2 id="mm-arquitectura">1. Arquitectura: tres niveles</h2>
           <p>El prototipo sigue el agendamiento online basado en predicción de Pham, Legrain, De Causmaecker y Rousseau (2023), sobre un servidor tripartito de quimioterapia: <b>sillón × personal de enfermería × exposición del personal</b>.</p>
           <ol class="mm-niveles">
-            <li><b>Oráculo offline (Python, HiGHS).</b> Resuelve un programa entero que conoce todas las llegadas futuras de una instancia simulada. Entrega la espera ideal <span class="m">w_i^*</span> de cada paciente programado.</li>
+            <li><b>Oráculo offline (Python, HiGHS).</b> Resuelve un programa entero que conoce todas las llegadas futuras de una instancia simulada con la configuración de esta web: 2 salas con personal fijo, exposición con el límite ICC, ventana tras el control y la duración de cada esquema (<code>prototipo_web/entrenar_web.py</code>). Entrega la espera ideal <span class="m">w_i^*</span> de cada paciente programado.</li>
             <li><b>Aprendizaje (Algoritmo 1 + XGBoost).</b> Recorre la solución del oráculo en orden cronológico y arma un ejemplo <span class="m">(\mathbf{x}_i, w_i^*)</span> por paciente, con <span class="m">\mathbf{x}_i</span> = estado de la agenda al llegar + plan del paciente. Un regresor XGBoost aprende <span class="m">\hat w(\mathbf{x}) \approx w^*</span>.</li>
-            <li><b>Agendamiento online (Algoritmo 2, en esta web).</b> Sin conocer el futuro, cada ingreso usa <span class="m">\hat w</span> para decidir desde qué día buscar y una búsqueda con penalizaciones para elegir día, sillón y turno.</li>
+            <li><b>Agendamiento online (Algoritmo 2, en esta web).</b> Sin conocer el futuro, cada ingreso programado evalúa el regresor (sus árboles se exportan a la web, que no entrena) y obtiene <span class="m">\hat w</span>. La predicción fija <b>desde qué día se busca</b>, acotada por la ventana de 5 días hábiles tras el control; luego una búsqueda con penalizaciones elige día, sillón y turno. Los paliativos no usan predicción. La regla greedy solo se usa como referencia y para llenar la agenda inicial.</li>
           </ol>
 
           <h2 id="mm-notacion">2. Notación</h2>
@@ -240,19 +240,20 @@
 
           <h2 id="mm-offline">3. Modelo offline: el oráculo que genera las etiquetas</h2>
           <p>Con todas las llegadas conocidas, los paliativos se ubican en su primera fecha elegible y los programados se asignan con el programa entero (Pham et al., ecuación 1, adaptado al servidor tripartito). Variable <span class="m">x_{itls}=1</span> si el paciente <span class="m">i</span> inicia el día <span class="m">t</span> en el sillón <span class="m">l</span>, turno <span class="m">s</span>; sus sesiones quedan en ese <span class="m">(l,s)</span> los días <span class="m">t+o,\ o\in O_i</span>.</p>
-          <div class="mm-eq">$$\min \sum_{i,t,l,s} c_{it}\,x_{itls} \;+\; \varepsilon \sum_{l,t,s} o_{lts} \;+\; \beta \sum_{t,s} \epsilon_{ts}$$
-          $$c_{it} = \omega_1\,(t-a_i)\log(t-a_i+1)\,[t>r_i] \;+\; \omega_2\,(t-d_i)^+\log\!\big((t-d_i)^+ + 1\big),\qquad \omega_1=1,\ \omega_2=100$$</div>
+          <div class="mm-eq">$$\min \sum_{i,t,l,s} c_{it}\,x_{itls} \;+\; \varepsilon \sum_{l,t,s} o_{lts} \;+\; \beta \sum_{k,t,s} \epsilon_{kts}$$
+          $$c_{it} = \omega_1\,(t-a_i)\log(t-a_i+1)\,[t>r_i] \;+\; \omega_2\,(t-d_i)^+\log\!\big((t-d_i)^+ + 1\big) \;+\; \omega_v\,(t-a_i-5)^+$$
+          $$\omega_1=1,\quad \omega_2=100,\quad \omega_v=10\ \text{(ventana tras el control)},\quad \beta=10,\quad \varepsilon=10^{-4}$$</div>
           <table class="mm-tabla">
             <tr><th>N.º</th><th>Restricción</th><th>Significado</th></tr>
             <tr><td>(2)</td><td class="m">\sum_{t,l,s} x_{itls} = 1\quad \forall i</td><td>Cada paciente inicia una vez</td></tr>
             <tr><td>(3)</td><td class="m">x_{itls}=0\quad \forall t &lt; r_i</td><td>No antes de estar listo</td></tr>
             <tr><td>(4')</td><td class="m">\sum_i \sum_{o\in O_i} p_i\, x_{i(t-o)ls} \le C_s\, o_{lts}</td><td>Capacidad del sillón-turno en cada día de cada esquema</td></tr>
-            <tr><td>(7)</td><td class="m">\sum_l o_{lts} \le \rho\, R_{ts}</td><td>Cobertura del personal de enfermería</td></tr>
+            <tr><td>(7)</td><td class="m">\sum_{l\in k} o_{lts} \le \min\!\big(n_k,\lfloor \rho_k R_{kts}\rfloor\big)\quad \forall k,t,s</td><td>Personal fijo por sala: cada sala solo abre los sillones que su personal cubre</td></tr>
             <tr><td>(8)</td><td class="m">o_{lts}\le a_{lt}</td><td>Solo sillones en servicio</td></tr>
-            <tr><td>(10)</td><td class="m">\sum_{l,i,o} \kappa_i\, x_{i(t-o)ls} \le m\,R_{ts} + \epsilon_{ts}</td><td>Carga del personal (límite blando con costo <span class="m">\beta</span>)</td></tr>
+            <tr><td>(10)</td><td class="m">\sum_{l\in k,\,i,\,o} e_i\, x_{i(t-o)ls} \le 4{,}5 \cdot h_s \cdot R_{kts} + \epsilon_{kts}</td><td>Exposición del personal por sala y turno (límite ICC, blando con costo <span class="m">\beta</span>)</td></tr>
             <tr><td>(6)</td><td class="m">x, o \in\{0,1\},\ \epsilon\ge 0</td><td>Dominio</td></tr>
           </table>
-          <p class="mm-nota">El oráculo se resuelve en Python por bloques de 5 días de admisión (HiGHS, 2 s por bloque) y con la agudeza <span class="m">\kappa_i</span> en (10). En esta web, el tercer componente es la exposición <span class="m">e_i</span> con el límite ICC del MINSAL (sección 6); el regresor se reutiliza como aproximación hasta reentrenarlo con la exposición.</p>
+          <p class="mm-nota">El oráculo se resuelve en Python por bloques de 5 días de admisión (HiGHS, 3 s por bloque), con un inicio posible entre <span class="m">r_i</span> y <span class="m">r_i+25</span>. La ventana tras el control es blanda (<span class="m">\omega_v</span>, entre la espera y el atraso) porque, con la demanda simulada, la mayoría de las veces no hay cupo dentro de ella. Entrenamiento del modelo de 19 sillones: 12 instancias de 40 días, 4.196 ejemplos, 84 de 96 programas enteros óptimos; R² = 0,78 y error medio de 3,7 días en instancias de prueba (línea base: 8,0). El estado que calcula el navegador y su predicción coinciden exactamente con Python (prueba de paridad, parte 5).</p>
 
           <h2 id="mm-online">4. Algoritmo online (Algoritmo 2 adaptado)</h2>
           <pre class="mm-pseudo"><b>Entrada:</b> paciente i con tipo, esquema O_i, duración p_i, exposición e_i, día de ingreso a_i (control) y listo r_i
@@ -349,7 +350,7 @@
         <p><b>Reacomodo.</b> Si el paciente puede empezar antes moviendo sesiones futuras de otros pacientes a otro sillón de la misma sala y el mismo día, se ofrece como segunda opción. A esos pacientes no les cambia la fecha ni el esquema: solo el sillón y la hora.</p>
         <p><b>Toxicidad o control cancelado.</b> En una sesión futura, la pestaña <i>Toxicidad o control</i> posterga el resto del ciclo en bloque (de 1 a 5 días hábiles, unos 7 corridos), y el motor elige solo el mejor cupo: el inicio más temprano y, ante empate, el que no mueve a otros pacientes. Libera el sillón para otros pacientes, genera el aviso a farmacia y advierte si la postergación queda fuera de la tolerancia. También se puede omitir solo esa sesión.</p>
         <p><b>Editar una reserva.</b> Haz clic en cualquier sesión futura del calendario: <i>Cambiar hora</i>, <i>Editar datos</i> (duración y nombre), <i>Toxicidad o control</i>, <i>Reagendar</i> (el regresor recalcula la espera si el paciente aún no empieza) y <i>Cancelar</i>. Antes de confirmar, todo se ve en el calendario como vista previa.</p>
-        <p><b>Supuestos.</b> Todos los pacientes son simulados y los datos se guardan solo en este navegador. La mezcla de tipos (20 % paliativos, 40 % primario, 40 % adyuvante) y los esquemas habituales de cada tipo son supuestos ilustrativos. El regresor se entrenó con la configuración anterior de categorías; se reutiliza porque sus variables son numéricas (estado de la agenda, preparación, sesiones, plazo, duración y agudeza); hoy recibe en esa variable las administraciones de citostáticos de la sesión, una aproximación hasta reentrenarlo con la exposición. El regresor existe para 4, 6, 8 y 10 sillones: con 19 se usa el de 10 y la capacidad libre que mira se escala a 10 sillones. Los pacientes nuevos por día de la simulación se escalan a los sillones que el personal alcanza a cubrir en promedio (unos 11 por día). Los TENS se registran, pero no suman capacidad de exposición. Aún no se modela la tolerancia de ±1 día por sesión. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
+        <p><b>Supuestos.</b> Todos los pacientes son simulados y los datos se guardan solo en este navegador. La mezcla de tipos (20 % paliativos, 40 % primario, 40 % adyuvante) y los esquemas habituales de cada tipo son supuestos ilustrativos. El regresor de 19 sillones se entrenó con la configuración de esta web (2 salas, exposición, ventana tras el control, catálogo y duraciones de los esquemas); ver «Modelo matemático». Los pacientes nuevos por día de la simulación se escalan a los sillones que el personal alcanza a cubrir en promedio (unos 11 por día). Los TENS se registran, pero no suman capacidad de exposición. Aún no se modela la tolerancia de ±1 día por sesión. Más contexto en la <a href="https://sebalebuy1.github.io/agendamiento-radioterapia/" target="_blank" rel="noopener">página explicativa del proyecto</a>.</p>
       </div>
         </article>
       </section>
@@ -360,9 +361,9 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202612141200"></script>
-<script src="drogas.js?v=202612141200"></script>
-<script src="modelo_mat.js?v=202612141200"></script>
-<script src="app.js?v=202612141200"></script>
+<script src="motor.js?v=202612151200"></script>
+<script src="drogas.js?v=202612151200"></script>
+<script src="modelo_mat.js?v=202612151200"></script>
+<script src="app.js?v=202612151200"></script>
 </body>
 </html>
