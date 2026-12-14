@@ -374,3 +374,64 @@ label { min-width: 0; }
   [data-movible].min > .asa { margin-bottom: 0; }
 }
 @media (max-width: 980px) { [data-movible] { transform: none !important; } [data-movible].min > :not(.asa) { display: revert; } }
+
+/* ── Vista Modelo matematico ── */
+.mm-indice { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.mm-indice a { font-size: 12.5px; color: var(--tinta); text-decoration: none; border: 1px solid var(--linea); border-radius: 999px; padding: 3px 10px; background: #fff; }
+.mm-indice a:hover { background: var(--panel); }
+.documento.mm { max-width: 1040px; }
+.mm h2 { margin: 30px 0 10px; scroll-margin-top: 70px; } .mm h2:first-child { margin-top: 0; }
+.mm-niveles li { margin: 6px 0; }
+.mm-tabla { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 12px; }
+.mm-tabla th { position: static; text-align: left; background: var(--panel); padding: 6px 8px; border-bottom: 1px solid var(--linea); }
+.mm-tabla td { padding: 6px 8px; border-bottom: 1px solid var(--linea2); vertical-align: top; }
+.mm-eq { overflow-x: auto; background: var(--panel); border: 1px solid var(--linea2); border-radius: 10px; padding: 4px 12px; margin: 8px 0 12px; }
+.mm-nota { font-size: 12.5px; color: var(--mut); }
+.mm-pseudo { white-space: pre-wrap; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; background: #0F172A; color: #E2E8F0;
+  border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+.mm-pseudo b { color: #FDE68A; font-weight: 600; } .mm-pseudo span { color: #94A3B8; }
+.mm-fig { margin: 10px 0 18px; } .mm-fig figcaption { font-size: 12.5px; color: var(--mut); margin-top: 6px; }
+.mm-svg svg { width: 100%; height: auto; display: block; }
+.mm-svg text { font: 500 12.5px Inter, system-ui, sans-serif; fill: #1F2937; }
+.mm-carril { fill: #F8FAFC; stroke: #E2E8F0; } .mm-carril-b { fill: #FBFBFD; }
+.mm-svg .mm-carril-t { font-weight: 700; font-size: 13.5px; fill: #111827; }
+.mm-caja rect, .mm-caja path { fill: #fff; stroke: #94A3B8; stroke-width: 1.3; }
+.mm-caja.mm-acento rect { fill: #111827; stroke: #111827; } .mm-caja.mm-acento text { fill: #fff; }
+.mm-caja.mm-a rect { fill: #EFF6FF; stroke: #2563EB; } .mm-caja.mm-b rect { fill: #F5F3FF; stroke: #7C3AED; }
+.mm-caja.mm-pal rect { fill: #FEF2F2; stroke: #E63946; } .mm-caja.mm-ev rect { fill: #FFFBEB; stroke: #D97706; }
+.mm-rombo path { fill: #F1F5F9; }
+.mm-flecha { fill: none; stroke: #475569; stroke-width: 1.5; } .mm-flecha.mm-loop { stroke-dasharray: 5 4; stroke: #D97706; } .mm-flecha.mm-tenue { stroke: #94A3B8; }
+.mm-punta { fill: #475569; }
+.mm-svg .mm-etq { font-size: 11.5px; fill: #64748B; }
+.mm-anim { background: #fff; border: 1px solid var(--linea); border-radius: 12px; padding: 12px; }
+.mm-anim-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.mm-puntos { display: flex; gap: 5px; margin-left: 8px; flex-wrap: wrap; }
+.mm-puntos button { width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; background: #D1D5DB; cursor: pointer; }
+.mm-puntos button.on { background: var(--tinta); }
+.mm-paso { font-size: 13.5px; background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-top: 8px; min-height: 64px; }
+.mm-svg .mm-cab { font-size: 12px; font-weight: 600; fill: #374151; }
+.mm-celda { fill: #FAFAFA; stroke: #E5E7EB; }
+.mm-ses { fill: #CBD5E1; } .mm-sinpers { stroke: #F4A9AE; } .mm-raya-f { fill: #FEF2F2; } .mm-raya { stroke: #F4A9AE; stroke-width: 3; }
+.mm-dyn { transition: transform .9s cubic-bezier(.4,0,.2,1), opacity .5s ease; }
+.mm-movil rect { fill: #CBD5E1; stroke: #B45309; stroke-width: 2; } .mm-q rect { fill: #A5B4FC; }
+.mm-nuevo rect { fill: #DBEAFE; stroke: #2563EB; stroke-width: 2; stroke-dasharray: 6 4; } .mm-nuevo.firme rect { fill: #93C5FD; stroke-dasharray: none; }
+.mm-nuevob rect { fill: #EDE9FE; stroke: #7C3AED; stroke-width: 2; stroke-dasharray: 6 4; }
+.mm-palb rect { fill: #FCA5A5; stroke: #E63946; stroke-width: 2; }
+.mm-svg .mm-btxt { font-size: 11.5px; font-weight: 700; fill: #111827; }
+.mm-libre { fill: none; stroke: #16A34A; stroke-width: 3; animation: mmLatido 1.1s ease-in-out infinite; }
+.mm-espera { fill: #FEF3C7; opacity: .55; } .mm-desde { stroke: #D97706; stroke-width: 2; stroke-dasharray: 5 4; }
+.mm-svg .mm-etq-desde { fill: #B45309; font-weight: 700; }
+.mm-scan { fill: rgba(37,99,235,.07); stroke: #2563EB; stroke-width: 1.5; }
+.mm-x line { stroke: #DC2626; stroke-width: 3; stroke-linecap: round; }
+.mm-cand rect { fill: none; stroke-width: 3; } .mm-cand.mm-amb rect { stroke: #D97706; } .mm-cand.mm-ok rect { stroke: #16A34A; }
+.mm-svg .mm-mini { font-size: 10.5px; font-weight: 600; fill: #374151; }
+.mm-svg .mm-poda { fill: #B91C1C; font-weight: 700; }
+.mm-tarjeta { fill: #111827; } .mm-svg .mm-tarjeta-t { fill: #fff; font-size: 12px; font-weight: 600; }
+.mm-svg .mm-costo { font-size: 13px; font-weight: 700; fill: #1D4ED8; }
+@keyframes mmLatido { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mm-dyn { transition: none; } .mm-libre { animation: none; } }
+@media (max-width: 700px) { .mm-pseudo { font-size: 11px; } .mm-tabla { font-size: 12px; } }
+
+.mm-svg svg, .mm-svg svg text { stroke: none; }
+.mm-svg svg text { stroke-width: 0; }
+.mm-caja.mm-ref rect { fill: #F8FAFC; stroke-dasharray: 5 4; }

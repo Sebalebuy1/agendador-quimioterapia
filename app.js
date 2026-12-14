@@ -800,7 +800,7 @@
   }
 
   // ── Navegacion: barra lateral y vistas (calendario, estadisticas, como funciona) ──
-  const VISTAS = ['calendario', 'layout', 'estadisticas', 'como-funciona'];
+  const VISTAS = ['calendario', 'layout', 'estadisticas', 'modelo', 'como-funciona'];
   function irA(vista, sinHash) {
     if (!VISTAS.includes(vista)) vista = 'calendario';
     for (const v of VISTAS) $('vista-' + v).hidden = v !== vista;
@@ -809,6 +809,7 @@
     if (!sinHash && location.hash !== '#' + vista) history.replaceState(null, '', '#' + vista);
     cerrarMenuMovil(); window.scrollTo(0, 0);
     if (vista === 'layout' && agenda) renderLayout();
+    if (window.MODELO_MAT) { if (vista === 'modelo') window.MODELO_MAT.mostrar(); else window.MODELO_MAT.detener(); }
   }
   function cerrarMenuMovil() { $('app').classList.remove('movil-abierto'); $('velo').hidden = true; }
   // Desplegables de la vista calendario: uno a la vez; al abrir uno se cierra la gestion de una sesion

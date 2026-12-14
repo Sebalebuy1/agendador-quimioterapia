@@ -9,7 +9,10 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%225%22 fill=%22%23111827%22/%3E%3Cpath d=%22M3 12h26%22 stroke=%22%23fff%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=202612051400">
+<link rel="stylesheet" href="estilos.css?v=202612141200">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 </head>
 <body>
 <div class="app" id="app">
@@ -22,6 +25,7 @@
       <a href="#calendario" data-vista="calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendario</span></a>
       <a href="#layout" data-vista="layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 12h7M10.5 3.5v5M14 20.5v-5h6.5"/></svg><span>Layout</span></a>
       <a href="#estadisticas" data-vista="estadisticas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Estadísticas</span></a>
+      <a href="#modelo" data-vista="modelo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5H7l6 7-6 7h10"/></svg><span>Modelo matemático</span></a>
       <a href="#como-funciona" data-vista="como-funciona"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></svg><span>Cómo funciona</span></a>
     </nav>
     <div class="nav-pie">
@@ -198,6 +202,137 @@
         </div>
       </section>
 
+      <section class="vista" id="vista-modelo" data-titulo="Modelo matemático" hidden>
+        <div class="pag-cab">
+          <h1>Modelo matemático</h1>
+          <p class="bajada">El algoritmo de agendamiento, su función objetivo y sus restricciones, para una lectura ingenieril del prototipo.</p>
+        </div>
+        <nav class="mm-indice" aria-label="Secciones">
+          <a href="#mm-arquitectura">1. Arquitectura</a><a href="#mm-notacion">2. Notación</a><a href="#mm-offline">3. Modelo offline</a>
+          <a href="#mm-online">4. Algoritmo online</a><a href="#mm-objetivo">5. Función objetivo</a><a href="#mm-restricciones">6. Restricciones</a>
+          <a href="#mm-proceso">7. Proceso general</a><a href="#mm-animacion">8. Animación</a><a href="#mm-parametros">9. Parámetros</a>
+        </nav>
+        <article class="documento mm">
+
+          <h2 id="mm-arquitectura">1. Arquitectura: tres niveles</h2>
+          <p>El prototipo sigue el agendamiento online basado en predicción de Pham, Legrain, De Causmaecker y Rousseau (2023), sobre un servidor tripartito de quimioterapia: <b>sillón × personal de enfermería × exposición del personal</b>.</p>
+          <ol class="mm-niveles">
+            <li><b>Oráculo offline (Python, HiGHS).</b> Resuelve un programa entero que conoce todas las llegadas futuras de una instancia simulada. Entrega la espera ideal <span class="m">w_i^*</span> de cada paciente programado.</li>
+            <li><b>Aprendizaje (Algoritmo 1 + XGBoost).</b> Recorre la solución del oráculo en orden cronológico y arma un ejemplo <span class="m">(\mathbf{x}_i, w_i^*)</span> por paciente, con <span class="m">\mathbf{x}_i</span> = estado de la agenda al llegar + plan del paciente. Un regresor XGBoost aprende <span class="m">\hat w(\mathbf{x}) \approx w^*</span>.</li>
+            <li><b>Agendamiento online (Algoritmo 2, en esta web).</b> Sin conocer el futuro, cada ingreso usa <span class="m">\hat w</span> para decidir desde qué día buscar y una búsqueda con penalizaciones para elegir día, sillón y turno.</li>
+          </ol>
+
+          <h2 id="mm-notacion">2. Notación</h2>
+          <table class="mm-tabla">
+            <tr><th>Símbolo</th><th>Significado</th></tr>
+            <tr><td class="m">i</td><td>Paciente; tipo PAL (paliativo, urgente), PRI (primario) o ADY (adyuvante)</td></tr>
+            <tr><td class="m">t,\ l,\ s,\ k</td><td>Día hábil, sillón, turno (AM/PM) y sala (1: 7 sillones; 2: 12 sillones)</td></tr>
+            <tr><td class="m">a_i,\ r_i,\ d_i</td><td>Día de admisión (control), día en que está listo y plazo GES en días hábiles (PAL 3, PRI 21, ADY 14)</td></tr>
+            <tr><td class="m">O_i</td><td>Desfases de las sesiones del esquema respecto del día de inicio (p. ej., R-CHOP: 0, 15, 30, 45)</td></tr>
+            <tr><td class="m">p_i</td><td>Duración de cada sesión en bloques de 5 min (estándar del esquema, protocolos BC Cancer)</td></tr>
+            <tr><td class="m">e_i</td><td>Exposición: administraciones de citostáticos por sesión (drogas de la Tabla 1 de NIOSH por vena, 0 a 4)</td></tr>
+            <tr><td class="m">C_s</td><td>Capacidad de un sillón en el turno <span class="m">s</span>: 48 bloques (4 h)</td></tr>
+            <tr><td class="m">R_{kts},\ \rho_k</td><td>Profesionales presentes en la sala <span class="m">k</span>; sillones que cubre cada uno (7 en la sala 1, 6 en la sala 2)</td></tr>
+            <tr><td class="m">a_{lt}</td><td>1 si el sillón <span class="m">l</span> está en servicio el día <span class="m">t</span></td></tr>
+            <tr><td class="m">o_{lts}</td><td>1 si el sillón-turno está abierto (tiene al menos una sesión)</td></tr>
+            <tr><td class="m">\gamma</td><td>Reserva de cada sillón-turno para paliativos (10 % por defecto)</td></tr>
+          </table>
+
+          <h2 id="mm-offline">3. Modelo offline: el oráculo que genera las etiquetas</h2>
+          <p>Con todas las llegadas conocidas, los paliativos se ubican en su primera fecha elegible y los programados se asignan con el programa entero (Pham et al., ecuación 1, adaptado al servidor tripartito). Variable <span class="m">x_{itls}=1</span> si el paciente <span class="m">i</span> inicia el día <span class="m">t</span> en el sillón <span class="m">l</span>, turno <span class="m">s</span>; sus sesiones quedan en ese <span class="m">(l,s)</span> los días <span class="m">t+o,\ o\in O_i</span>.</p>
+          <div class="mm-eq">$$\min \sum_{i,t,l,s} c_{it}\,x_{itls} \;+\; \varepsilon \sum_{l,t,s} o_{lts} \;+\; \beta \sum_{t,s} \epsilon_{ts}$$
+          $$c_{it} = \omega_1\,(t-a_i)\log(t-a_i+1)\,[t>r_i] \;+\; \omega_2\,(t-d_i)^+\log\!\big((t-d_i)^+ + 1\big),\qquad \omega_1=1,\ \omega_2=100$$</div>
+          <table class="mm-tabla">
+            <tr><th>N.º</th><th>Restricción</th><th>Significado</th></tr>
+            <tr><td>(2)</td><td class="m">\sum_{t,l,s} x_{itls} = 1\quad \forall i</td><td>Cada paciente inicia una vez</td></tr>
+            <tr><td>(3)</td><td class="m">x_{itls}=0\quad \forall t &lt; r_i</td><td>No antes de estar listo</td></tr>
+            <tr><td>(4')</td><td class="m">\sum_i \sum_{o\in O_i} p_i\, x_{i(t-o)ls} \le C_s\, o_{lts}</td><td>Capacidad del sillón-turno en cada día de cada esquema</td></tr>
+            <tr><td>(7)</td><td class="m">\sum_l o_{lts} \le \rho\, R_{ts}</td><td>Cobertura del personal de enfermería</td></tr>
+            <tr><td>(8)</td><td class="m">o_{lts}\le a_{lt}</td><td>Solo sillones en servicio</td></tr>
+            <tr><td>(10)</td><td class="m">\sum_{l,i,o} \kappa_i\, x_{i(t-o)ls} \le m\,R_{ts} + \epsilon_{ts}</td><td>Carga del personal (límite blando con costo <span class="m">\beta</span>)</td></tr>
+            <tr><td>(6)</td><td class="m">x, o \in\{0,1\},\ \epsilon\ge 0</td><td>Dominio</td></tr>
+          </table>
+          <p class="mm-nota">El oráculo se resuelve en Python por bloques de 5 días de admisión (HiGHS, 2 s por bloque) y con la agudeza <span class="m">\kappa_i</span> en (10). En esta web, el tercer componente es la exposición <span class="m">e_i</span> con el límite ICC del MINSAL (sección 6); el regresor se reutiliza como aproximación hasta reentrenarlo con la exposición.</p>
+
+          <h2 id="mm-online">4. Algoritmo online (Algoritmo 2 adaptado)</h2>
+          <pre class="mm-pseudo"><b>Entrada:</b> paciente i con tipo, esquema O_i, duración p_i, exposición e_i, día de ingreso a_i (control) y listo r_i
+<b>1.</b> si i es paliativo:  desde ← máx(a_i, r_i)                 <span>// no espera, sin predicción</span>
+<b>2.</b> si no:
+      x ← [ capacidad efectiva de los próximos 50 días ; indicador del recurso que limita ;
+            r_i − a_i ; |O_i| ; d_i − a_i ; p_i ; span ; e_i ]            <span>// estado F3 ⊕ plan</span>
+      ŵ ← XGBoost(x)                                                     <span>// espera ideal predicha</span>
+      w̄ ← mín(redondear(ŵ), 5)                                          <span>// ventana de 7 días corridos tras el control</span>
+      desde ← máx(a_i + w̄, r_i)
+<b>3.</b> Opción A ← argmin del costo de la sección 5 sobre (t ≥ desde, l, s)   <span>// búsqueda día a día con poda</span>
+<b>4.</b> Opción B ← primer día en [desde, A.t − 1] en que i cabe moviendo sesiones futuras
+             de otros pacientes a otro sillón de la misma sala, mismo día y turno   <span>// reacomodo, nunca relaja</span>
+<b>5.</b> Referencia ← primera fecha elegible desde máx(r_i, a_i + mirada)        <span>// greedy de Pham (comparación)</span>
+<b>6.</b> El usuario elige A o B; se reservan p_i en (l, s) los días t + o, o ∈ O_i.</pre>
+          <p><b>Reasignaciones.</b> <i>Reagendar</i> repite los pasos 1 a 4 para las sesiones restantes (si el paciente aún no empieza, con una nueva predicción). <i>Toxicidad o control cancelado</i> posterga el resto del ciclo en bloque al menos <span class="m">\Delta</span> días hábiles y elige sola el inicio más temprano entre A y B (ante empate, A). <i>Cambiar hora</i> mueve una sesión dentro del mismo día y sugiere el cupo de menor sobrecarga.</p>
+
+          <h2 id="mm-objetivo">5. Función objetivo de la asignación (opción A)</h2>
+          <div class="mm-eq">$$\min_{t \ge \text{desde},\,l,\,s}\; \underbrace{\omega_w\,(t-\text{desde})}_{\text{espera}} + \underbrace{\omega_a\,(t-d_i)^+}_{\text{atraso GES}} + \lambda_S\, v_S + \lambda_E\, v_E + \lambda_C\, v_C + \varepsilon\,n_{\text{aperturas}}$$
+          $$\text{s.a. restricciones duras de la sección 6}\qquad v_P = 0 \ \text{para el componente protegido } P$$</div>
+          <table class="mm-tabla">
+            <tr><th>Término</th><th>Definición</th><th>Peso</th></tr>
+            <tr><td>Espera</td><td>Días hábiles desde el inicio sugerido</td><td class="m">\omega_w = 1</td></tr>
+            <tr><td>Atraso GES</td><td>Días hábiles después del plazo <span class="m">d_i</span> (razón <span class="m">\omega_2/\omega_1=100</span> de Pham)</td><td class="m">\omega_a = 100</td></tr>
+            <tr><td class="m">v_S</td><td>Bloques de 5 min de la reserva <span class="m">\gamma</span> que ocupa un programado, sumados en sus fechas</td><td class="m">\lambda_S = 0{,}2</td></tr>
+            <tr><td class="m">v_E</td><td>Sillones abiertos sobre la cobertura de su sala (máx. +1 por profesional presente)</td><td class="m">\lambda_E = 3</td></tr>
+            <tr><td class="m">v_C</td><td><span class="m">\sum_{\text{fechas}}\big[(E_{kts}+e_i-\mathrm{Cap}_{kts})^+-(E_{kts}-\mathrm{Cap}_{kts})^+\big]</span>, administraciones sobre el límite ICC</td><td class="m">\lambda_C = 0{,}5</td></tr>
+            <tr><td>Aperturas</td><td>Sillón-turnos cerrados que se abren (solo desempata)</td><td class="m">\varepsilon = 0{,}01</td></tr>
+          </table>
+          <p><b>Búsqueda exacta por enumeración con poda.</b> Para cada día <span class="m">t</span> desde el inicio sugerido se evalúan todos los <span class="m">(l,s)</span> factibles y se guarda el de menor costo. Como la espera crece 1 por día y las penalizaciones son <span class="m">\ge 0</span>, se detiene en cuanto <span class="m">\omega_w(t-\text{desde}) + \omega_a(t-d_i)^+ \ge</span> mejor costo: ninguna fecha posterior puede mejorar. El usuario elige en la configuración qué componente es estricto («Qué proteger siempre al agendar»).</p>
+
+          <h2 id="mm-restricciones">6. Restricciones del motor</h2>
+          <table class="mm-tabla">
+            <tr><th>N.º</th><th>Restricción</th><th>Formulación</th><th>Tipo</th></tr>
+            <tr><td>R1</td><td>Esquema en bloque</td><td>Sesiones en <span class="m">t+o,\ o\in O_i</span>, mismo sillón y turno</td><td>Dura</td></tr>
+            <tr><td>R2</td><td>Paciente listo</td><td class="m">t \ge r_i</td><td>Dura</td></tr>
+            <tr><td>R3</td><td>Capacidad del sillón-turno</td><td><span class="m">\text{libre}_{l,t+o,s} \ge p_i</span>; una sesión no cruza el cambio de turno</td><td>Dura</td></tr>
+            <tr><td>R4</td><td>Sillón en servicio</td><td class="m">a_{l,t+o}=1</td><td>Dura</td></tr>
+            <tr><td>R5</td><td>Personal fijo por sala</td><td>Al menos 1 profesional en la sala; nadie cubre la otra sala</td><td>Dura</td></tr>
+            <tr><td>R6</td><td>Cobertura del personal</td><td class="m">\sum_{l\in k} o_{lts} \le \min\!\big(n_k,\lfloor R_{kts}\,\rho_k\rfloor\big)</td><td>Relajable: <span class="m">v_E</span></td></tr>
+            <tr><td>R7</td><td>Reserva para paliativos</td><td><span class="m">\text{libre} - \gamma C_s \ge p_i</span> (solo programados)</td><td>Relajable: <span class="m">v_S</span></td></tr>
+            <tr><td>R8</td><td>Exposición del personal (ICC, MINSAL 2016)</td><td class="m">E_{kts} + e_i \le 4{,}5 \cdot h_s \cdot R_{kts} = 18\,R_{kts}</td><td>Relajable: <span class="m">v_C</span></td></tr>
+            <tr><td>R9</td><td>Ventana tras el control</td><td>Inicio sugerido <span class="m">\le a_i + 5</span> días hábiles (7 corridos)</td><td>Acota la espera predicha</td></tr>
+            <tr><td>R10</td><td>Reacomodo</td><td>Solo sesiones futuras de otros, mismo día, turno y sala; nunca relaja R6–R8</td><td>Dura (opción B)</td></tr>
+            <tr><td>R11</td><td>Tolerancia por toxicidad</td><td>Postergación del ciclo en bloque <span class="m">\Delta \le \Delta_{\max}=5</span> días hábiles</td><td>Aviso si se excede</td></tr>
+          </table>
+
+          <h2 id="mm-proceso">7. Proceso general de agendamiento</h2>
+          <p>Antes del día 1 se simula el pasado de la unidad hasta que algún día futuro llega al 90 % de ocupación; desde ahí, cada ingreso manual sigue el Algoritmo 2.</p>
+          <figure class="mm-fig"><div id="mmDiagrama1" class="mm-svg"></div>
+            <figcaption>Diagrama 1. Agenda inicial (calentamiento al 90 %) y agendamiento online de cada ingreso, con los eventos que reabren la búsqueda.</figcaption></figure>
+
+          <h2 id="mm-animacion">8. Cómo decide el algoritmo, paso a paso</h2>
+          <p>Ejemplo ilustrativo en 4 sillones de una sala y 8 días hábiles: un ingreso manual, su recomendación con penalizaciones, el reacomodo, una postergación por toxicidad y la reasignación del cupo liberado.</p>
+          <figure class="mm-fig mm-anim">
+            <div class="mm-anim-ctrl">
+              <button type="button" class="sec" id="mmAnt" aria-label="Paso anterior">‹</button>
+              <button type="button" class="pri" id="mmPlay">▶ Reproducir</button>
+              <button type="button" class="sec" id="mmSig" aria-label="Paso siguiente">›</button>
+              <div class="mm-puntos" id="mmPuntos"></div>
+            </div>
+            <div id="mmDiagrama2" class="mm-svg"></div>
+            <div class="mm-paso" id="mmPaso" aria-live="polite"></div>
+          </figure>
+
+          <h2 id="mm-parametros">9. Parámetros del prototipo</h2>
+          <table class="mm-tabla">
+            <tr><th>Parámetro</th><th>Valor</th><th>Origen</th></tr>
+            <tr><td>Pesos <span class="m">\omega_1,\ \omega_2</span> (oráculo) y <span class="m">\omega_w,\ \omega_a</span> (online)</td><td>1 y 100</td><td>Pham et al. (2023)</td></tr>
+            <tr><td><span class="m">\lambda_S,\ \lambda_E,\ \lambda_C,\ \varepsilon</span></td><td>0,2 · 3 · 0,5 · 0,01</td><td>Supuestos de la tesis</td></tr>
+            <tr><td>Reserva <span class="m">\gamma</span></td><td>10 % (configurable)</td><td>Pham et al. (2023)</td></tr>
+            <tr><td>Límite de exposición</td><td>ICC 4,5 × 4 h = 18 por profesional y turno</td><td>MINSAL (2016)</td></tr>
+            <tr><td>Ventana tras el control · <span class="m">\Delta_{\max}</span></td><td>5 · 5 días hábiles (7 corridos)</td><td>Directrices (D1, D11)</td></tr>
+            <tr><td>Estado del regresor</td><td>50 días de capacidad efectiva + indicador + 6 variables del plan</td><td>Pham et al., estado F3</td></tr>
+            <tr><td>Agenda inicial</td><td>Llegadas Poisson (≈ 11 por día), corte al 90 %, máx. 120 días</td><td>Pham et al. (calentamiento)</td></tr>
+            <tr><td>Horizonte · bloque · turnos</td><td>156 días hábiles · 5 min · AM 08–12 y PM 12–16</td><td>Prototipo</td></tr>
+          </table>
+        </article>
+      </section>
+
       <section class="vista" id="vista-como-funciona" data-titulo="Cómo funciona" hidden>
         <div class="pag-cab">
           <h1>¿Cómo funciona este prototipo?</h1>
@@ -225,8 +360,9 @@
 <div id="detalle" class="detalle" hidden></div>
 <div id="cargando" class="cargando">Cargando el modelo…</div>
 
-<script src="motor.js?v=202612051400"></script>
-<script src="drogas.js?v=202612051400"></script>
-<script src="app.js?v=202612051400"></script>
+<script src="motor.js?v=202612141200"></script>
+<script src="drogas.js?v=202612141200"></script>
+<script src="modelo_mat.js?v=202612141200"></script>
+<script src="app.js?v=202612141200"></script>
 </body>
 </html>
